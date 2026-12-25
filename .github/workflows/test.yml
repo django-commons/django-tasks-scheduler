@@ -174,6 +174,47 @@ jobs:
           message: ${{ env.COVERAGE }}%
           color: green
 
+  # The Sentry integration supports two major SDK versions with different APIs, and its tests are skipped
+  # where the SDK isn't installed, as in the matrix above.
+  test-sentry:
+    runs-on: ubuntu-latest
+    name: "Sentry integration (sentry-sdk ${{ matrix.sentry-version }})"
+    env:
+      UV_LOCKED: 1
+      FAKEREDIS: "True"
+    strategy:
+      fail-fast: false
+      matrix:
+        sentry-version: ["2.23.0", "2.*", "3.*"]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          version: "0.13.5"
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          cache-dependency-path: uv.lock
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: |
+          uv sync --extra yaml --extra sentry
+          uv pip install "sentry-sdk==${{ matrix.sentry-version }}"
+
+      - name: Run the Sentry integration tests
+        env:
+          UV_WORKING_DIR: testproject/
+        run: uv run --no-sync manage.py test scheduler.tests.test_sentry_integration
+
   # Prepare a draft release for the GitHub Releases page for manual verification
   # If accepted and published, the release workflow would be triggered
   update_release_draft:

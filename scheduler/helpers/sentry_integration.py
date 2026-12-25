@@ -1,13 +1,10 @@
-import weakref
-from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, cast
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager
+from typing import TYPE_CHECKING, Any
 
 import sentry_sdk
-from sentry_sdk.api import continue_trace
-from sentry_sdk.consts import OP
+from sentry_sdk.consts import OP, VERSION
 from sentry_sdk.integrations import Integration, _check_minimum_version
-from sentry_sdk.integrations.logging import ignore_logger
-from sentry_sdk.tracing import TransactionSource
 from sentry_sdk.utils import (
     capture_internal_exceptions,
     ensure_integration_enabled,
@@ -27,6 +24,9 @@ if TYPE_CHECKING:
     # ImportError, which `register_sentry` used to swallow as "Sentry SDK not installed".
     from sentry_sdk._types import Event, EventProcessor, ExcInfo
 
+# SDK 3 replaced transactions with streamed spans, and removed `sentry_sdk.tracing`.
+SENTRY_SDK_MAJOR = int(VERSION.split(".")[0])
+
 
 class SentryIntegration(Integration):
     identifier = "rq"
@@ -43,23 +43,9 @@ class SentryIntegration(Integration):
         def sentry_patched_perform_job(self: Any, job: JobModel, queue: Queue) -> bool:
             with sentry_sdk.new_scope() as scope:
                 scope.clear_breadcrumbs()
-                scope.add_event_processor(_make_event_processor(weakref.ref(job)))
+                scope.add_event_processor(_make_event_processor(job))
 
-                transaction = continue_trace(
-                    cast(dict[str, Any], job.meta.get("_sentry_trace_headers") or {}),
-                    op=OP.QUEUE_TASK_RQ,
-                    name="unknown RQ task",
-                    source=TransactionSource.TASK,
-                    origin=SentryIntegration.origin,
-                )
-
-                with capture_internal_exceptions():
-                    transaction.name = job.func_name
-
-                with sentry_sdk.start_transaction(
-                    transaction,
-                    custom_sampling_context={"rq_job": job},
-                ):
+                with _trace_job(job, queue):
                     rv = old_perform_job(self, job, queue)
 
             if self._is_job_execution_process:
@@ -91,24 +77,86 @@ class SentryIntegration(Integration):
         ) -> Any:
             scope = sentry_sdk.get_current_scope()
             if scope.span is not None:
-                job_model.meta["_sentry_trace_headers"] = dict(scope.iter_trace_propagation_headers())
+                # A new dict, not an update in place: assigning marks the field as changed, without which an
+                # already saved job doesn't write it, and the caller's `meta` may be shared between jobs.
+                headers = dict(scope.iter_trace_propagation_headers())
+                job_model.meta = {**job_model.meta, "_sentry_trace_headers": headers}
 
             return old_enqueue_job(self, job_model, pipeline=pipeline, at_front=at_front)
 
         Queue.enqueue_job = sentry_patched_enqueue_job  # type: ignore[method-assign]
 
-        ignore_logger("rq.worker")
+        _ignore_logger("rq.worker")
 
 
-def _make_event_processor(weak_job: Callable[[], JobModel | None]) -> "EventProcessor":
+def _trace_job(job: JobModel, queue: Queue) -> AbstractContextManager[None]:
+    """Context manager tracing a job run, continuing the trace the job was enqueued in, if any."""
+    # `JobModel.meta` is typed `dict[str, str]`, but the headers are stored in it as a nested dict.
+    meta: dict[str, Any] = job.meta
+    headers: dict[str, Any] = meta.get("_sentry_trace_headers") or {}
+    if SENTRY_SDK_MAJOR >= 3:
+        return _trace_job_as_span(job, queue, headers)
+    return _trace_job_as_transaction(job, headers)
+
+
+@contextmanager
+def _trace_job_as_span(job: JobModel, queue: Queue, headers: dict[str, Any]) -> Iterator[None]:
+    """Sentry SDK 3."""
+    from sentry_sdk.consts import SPANDATA
+    from sentry_sdk.traces import SegmentNameSource
+
+    sentry_sdk.continue_trace(headers)
+    sentry_sdk.get_current_scope().set_custom_sampling_context({"rq_job": job})
+    with sentry_sdk.start_span(
+        name=job.func_name,
+        attributes={
+            "sentry.op": OP.QUEUE_PROCESS,
+            "sentry.origin": SentryIntegration.origin,
+            "sentry.segment.name.source": SegmentNameSource.TASK,
+            SPANDATA.MESSAGING_MESSAGE_ID: job.name,
+            SPANDATA.MESSAGING_DESTINATION_NAME: queue.name,
+            SPANDATA.CODE_FUNCTION_NAME: job.func_name,
+        },
+        parent_span=None,
+    ):
+        yield
+
+
+@contextmanager
+def _trace_job_as_transaction(job: JobModel, headers: dict[str, Any]) -> Iterator[None]:
+    """Sentry SDK 2."""
+    from sentry_sdk.tracing import TransactionSource
+
+    transaction = sentry_sdk.continue_trace(
+        headers,
+        op=OP.QUEUE_TASK_RQ,
+        name=job.func_name,
+        source=TransactionSource.TASK,
+        origin=SentryIntegration.origin,
+    )
+    with sentry_sdk.start_transaction(transaction, custom_sampling_context={"rq_job": job}):
+        yield
+
+
+def _ignore_logger(name: str) -> None:
+    """Keep a logger's records out of events and breadcrumbs. SDK 3 gave `ignore_logger` another meaning."""
+    from sentry_sdk.integrations import logging as sentry_logging
+
+    if SENTRY_SDK_MAJOR >= 3:
+        sentry_logging.ignore_logger_for_events(name)
+    else:
+        sentry_logging.ignore_logger(name)
+
+
+def _make_event_processor(job: JobModel) -> "EventProcessor":
+    # Holds the job itself: `JobModel` has slots and no `__weakref__`, so `weakref.ref(job)` raises. The
+    # processor lives on the scope of a single job run, so it doesn't keep the job alive for long.
     def event_processor(event: "Event", hint: dict[str, Any]) -> "Event":
-        job = weak_job()
-        if job is not None:
-            with capture_internal_exceptions():
-                extra = event.setdefault("extra", {})
-                extra["job"] = job.serialize()
+        with capture_internal_exceptions():
+            extra = event.setdefault("extra", {})
+            extra["job"] = job.serialize()
 
-        if job is not None and "exc_info" in hint:
+        if "exc_info" in hint:
             with capture_internal_exceptions():
                 if issubclass(hint["exc_info"][0], JobTimeoutException):
                     event["fingerprint"] = ["django-tasks-scheduler", "JobTimeoutException", job.func_name]
@@ -119,12 +167,9 @@ def _make_event_processor(weak_job: Callable[[], JobModel | None]) -> "EventProc
 
 
 def _capture_exception(exc_info: "ExcInfo", **kwargs: Any) -> None:
-    client = sentry_sdk.get_client()
+    # SDK 3 reads the client's options itself, and no longer accepts them.
+    options: dict[str, Any] = {} if SENTRY_SDK_MAJOR >= 3 else {"client_options": sentry_sdk.get_client().options}
 
-    event, hint = event_from_exception(
-        exc_info,
-        client_options=client.options,
-        mechanism={"type": "rq", "handled": False},
-    )
+    event, hint = event_from_exception(exc_info, mechanism={"type": "rq", "handled": False}, **options)
 
     sentry_sdk.capture_event(event, hint=hint)

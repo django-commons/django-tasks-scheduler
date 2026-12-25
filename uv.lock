@@ -564,7 +564,7 @@ requires-dist = [
     { name = "django", specifier = ">=5.2" },
     { name = "pyyaml", marker = "extra == 'yaml'", specifier = ">=6" },
     { name = "redis", specifier = ">=6" },
-    { name = "sentry-sdk", marker = "extra == 'sentry'", specifier = "~=2.19" },
+    { name = "sentry-sdk", marker = "extra == 'sentry'", specifier = ">=2.23,<4" },
     { name = "types-pyyaml", marker = "extra == 'yaml'", specifier = ">=6.0.12.20250516" },
     { name = "typing-extensions", specifier = ">=4.15" },
     { name = "valkey", marker = "extra == 'valkey'", specifier = ">=6.0.2" },
