@@ -1,13 +1,24 @@
 # Changelog
 
-## Unreleased
+## v4.5.0 🌈
+
+### 🚀 Features
 
 - Add support for Django 6.1
-- Drop support for Django 5.0 and 5.1, both end-of-life; Django 5.2 or later is required
-- Add Python 3.15 to the test matrix
 - Support sentry-sdk 3; the `sentry` extra now requires sentry-sdk 2.23 or later
-- Fix every job failing when the worker runs with `--sentry-dsn`
 - Jobs continue the Sentry trace they were enqueued in
+
+### 🐛 Bug Fixes
+
+- Fix every job failing when the worker runs with `--sentry-dsn`
+
+### 🧰 Maintenance
+
+- Add Python 3.15 to the test matrix
+
+### ⚠️ Removed
+
+- Drop support for Django 5.0 and 5.1, both end-of-life; Django 5.2 or later is required
 
 ## v4.4.0 🌈
 
