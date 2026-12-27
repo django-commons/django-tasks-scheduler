@@ -184,9 +184,8 @@ class BaseTestCases:
 
         def test_at_front_passthrough(self):
             task = task_factory(self.task_type, at_front=True)
-            queue = task.rqueue
-            jobs_to_schedule = queue.scheduled_job_registry.all(queue.connection)
-            self.assertIn(task.job_name, jobs_to_schedule)
+            entry = _get_task_scheduled_job_from_registry(task)
+            self.assertTrue(entry.at_front)
 
         def test_callable_result(self):
             task = task_factory(self.task_type)

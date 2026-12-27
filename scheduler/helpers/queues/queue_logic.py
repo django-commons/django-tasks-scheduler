@@ -279,6 +279,7 @@ class Queue:
             queue_name=self.name,
             task_type=task_type,
             scheduled_task_id=scheduled_task_id,
+            at_front=at_front,  # read by the scheduler when a scheduled job comes due
         )
         if when is None:
             job_model = self.enqueue_job(job_model, at_front=at_front)

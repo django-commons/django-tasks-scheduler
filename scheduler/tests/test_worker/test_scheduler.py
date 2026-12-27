@@ -10,6 +10,7 @@ from scheduler.helpers.utils import current_timestamp
 from scheduler.models import Task, TaskType
 from scheduler.redis_models import JobModel, SchedulerLock
 from scheduler.settings import SCHEDULER_CONFIG, logger
+from scheduler.tests.jobs import test_job
 from scheduler.tests.testtools import SchedulerBaseCase, task_factory
 from scheduler.worker import WorkerScheduler, create_worker
 from scheduler.worker.scheduler import _reschedule_tasks
@@ -58,6 +59,22 @@ class TestWorkerScheduler(SchedulerBaseCase):
             self.assertIsNotNone(task.job_name)
             self.assertTrue(task.rqueue.queued_job_registry.exists(task.rqueue.connection, task.job_name))
             self.assertFalse(task.rqueue.scheduled_job_registry.exists(task.rqueue.connection, task.job_name))
+
+    def test_scheduler_puts_at_front_tasks_before_queued_jobs(self):
+        with time_machine.travel(0.0, tick=False) as traveller:
+            # arrange
+            task = task_factory(TaskType.ONCE, scheduled_time=timezone.now() + timedelta(seconds=50), at_front=True)
+            traveller.move_to(10)
+            task.rqueue.create_and_enqueue_job(test_job)
+            scheduler = WorkerScheduler([task.rqueue], worker_name="fake-worker")
+
+            # act
+            traveller.move_to(50)
+            scheduler._acquire_locks()
+            scheduler.enqueue_scheduled_jobs()
+
+            # assert
+            self.assertEqual(task.job_name, task.rqueue.first_queued_job_name())
 
     def test_scheduler_removes_scheduled_registry_entry_without_job(self):
         # arrange
