@@ -137,7 +137,8 @@ class Queue:
         )
 
         # `job_score` is already the job's expiry: `prepare_for_execution` scores the active registry
-        # entry with `started_at + timeout`, and nothing refreshes it afterwards. So
+        # entry with `started_at + timeout`, and nothing refreshes it afterwards (a job with no timeout
+        # is instead scored by the monitoring worker's heartbeats). So
         # `get_job_names_before` has done the whole comparison, and re-testing `job_score + timeout`
         # here would count the timeout twice, holding a job back until `started_at + 2 * timeout`.
         for job_name, _job_score in started_jobs:
@@ -156,8 +157,9 @@ class Queue:
                 try:
                     job.call_failure_callback(job, self.connection, traceback.extract_stack())
                 except Exception:
-                    logger.exception(f"Job {self.name}: error while executing failure callback")
-                    raise
+                    # One failing callback must not stop the worker, nor keep this job and the ones after it from
+                    # being moved: the job would still be here to stop the next worker too.
+                    logger.exception(f"Job {job.name}: error while executing failure callback")
 
             logger.warning(f"Queue cleanup: Moving job to {self.failed_job_registry.key} (due to AbandonedJobError)")
             exc_string = f"Moved to {self.failed_job_registry.key}, due to AbandonedJobError, at {utcnow()}"

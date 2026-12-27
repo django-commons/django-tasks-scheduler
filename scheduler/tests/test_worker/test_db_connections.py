@@ -141,17 +141,20 @@ class TestMaintenanceThatRunsAFailureCallback(WorkerDbConnectionTestCase):
 
         with (
             self._watch_closes(),
-            mock.patch("scheduler.models.task.mail_admins", side_effect=ValueError("mail server down")),
-            self.assertRaises(ValueError),
+            mock.patch("scheduler.models.task._complete_run", side_effect=self._query_then_raise),
         ):
             worker.run_maintenance_tasks()
 
         self.assertEqual(
             ["closed-a-live-connection"],
             self.events,
-            "clean_registries re-raises a failing failure callback, and the connection that callback "
-            "opened has to be released either way",
+            "the connection a failing failure callback opened has to be released too",
         )
+
+    @staticmethod
+    def _query_then_raise(*args, **kwargs):
+        Task.objects.count()
+        raise ValueError("callback failed")
 
 
 class TestCloseDbConnections(WorkerDbConnectionTestCase):

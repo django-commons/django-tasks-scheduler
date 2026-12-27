@@ -131,3 +131,29 @@ class JobExecutionMonitoringTest(SchedulerBaseCase):
         kill = self._monitor(job, hangs_for=[60 * 60 * 24])
 
         kill.assert_not_called()
+
+    def _active_score(self, job: JobModel) -> float | None:
+        return self.queue.connection.zscore(self.queue.active_job_registry.key, job.name)
+
+    def test_a_running_job_with_no_timeout_is_kept_out_of_the_abandoned_jobs(self):
+        job = self._enqueue_job(timeout=-1)
+        self.queue.active_job_registry.add(self.queue.connection, job.name, self.clock.now.timestamp() + 1)
+
+        self._monitor(job, hangs_for=[30, 30])
+
+        self.assertEqual(self.clock.now.timestamp() + self.worker.job_monitoring_interval + 60, self._active_score(job))
+
+    def test_monitoring_does_not_put_a_finished_job_back_in_the_active_registry(self):
+        job = self._enqueue_job(timeout=-1)
+
+        self._monitor(job, hangs_for=[30])
+
+        self.assertIsNone(self._active_score(job))
+
+    def test_monitoring_leaves_the_expiry_of_a_job_with_a_timeout_alone(self):
+        job = self._enqueue_job(timeout=600)
+        self.queue.active_job_registry.add(self.queue.connection, job.name, 12345)
+
+        self._monitor(job, hangs_for=[30])
+
+        self.assertEqual(12345, self._active_score(job))
