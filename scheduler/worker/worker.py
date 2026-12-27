@@ -582,6 +582,7 @@ class Worker:
         if child_pid == 0:  # Child process/Job executor process to run the job
             os.setsid()
             worker = Worker.from_model(self._model)
+            worker.job_monitoring_interval = self.job_monitoring_interval
             worker.execute_in_separate_process(job, queue)
             os._exit(0)  # just in case
         else:  # Parent worker process
@@ -634,6 +635,15 @@ class Worker:
                     break
 
                 self._model.heartbeat(self.connection, self.job_monitoring_interval + 60)
+                if job.timeout == -1:
+                    # Without a timeout to expire by, these heartbeats are what tells a running job from an abandoned
+                    # one. Existing entries only: the child may have just finished the job and removed it.
+                    queue.active_job_registry.add(
+                        self.connection,
+                        job.name,
+                        utcnow().timestamp() + self.job_monitoring_interval + 60,
+                        update_existing_only=True,
+                    )
 
             except OSError as e:
                 # In case we encountered an OSError due to EINTR (which is
@@ -776,7 +786,11 @@ class Worker:
         try:
             connection = self.connection
             self.worker_before_execution(job, connection=connection)
-            job.prepare_for_execution(self.name, queue.active_job_registry, connection=connection)
+            # Only a forked job has a parent process extending its registry entry while it runs.
+            heartbeat_ttl = self.job_monitoring_interval + 60 if self._is_job_execution_process else None
+            job.prepare_for_execution(
+                self.name, queue.active_job_registry, connection=connection, heartbeat_ttl=heartbeat_ttl
+            )
             timeout = job.timeout or SCHEDULER_CONFIG.DEFAULT_JOB_TIMEOUT
             with SCHEDULER_CONFIG.DEATH_PENALTY_CLASS(timeout, JobTimeoutException, job_name=job.name):
                 self.log(DEBUG, f"Performing job `{job.name}`...")

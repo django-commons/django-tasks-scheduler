@@ -1,6 +1,7 @@
 import base64
 import dataclasses
 import inspect
+import math
 import pickle
 from collections.abc import Callable
 from datetime import datetime
@@ -156,18 +157,33 @@ class JobModel(HashModel):
     def _task_job_names(key: str, connection: ConnectionType) -> list[str]:
         return [name for name in map(as_str, cast(set[bytes], connection.smembers(key))) if name is not None]
 
-    def prepare_for_execution(self, worker_name: str, registry: JobNamesRegistry, connection: ConnectionType) -> None:
+    def prepare_for_execution(
+        self,
+        worker_name: str,
+        registry: JobNamesRegistry,
+        connection: ConnectionType,
+        heartbeat_ttl: int | None = None,
+    ) -> None:
         """Prepares the job for execution, setting the worker name, heartbeat information, status, and other metadata
         before execution begins.
         :param worker_name: The name of the worker
         :param registry: The registry to add the job to
         :param connection: The connection to the broker
+        :param heartbeat_ttl: For a job without a timeout, the seconds until it counts as abandoned unless its registry
+            entry is extended. None if nothing will extend it, in which case it never counts as abandoned.
         """
         self.worker_name = worker_name
         self.last_heartbeat = utils.utcnow()
         self.started_at = self.last_heartbeat
         self.status = JobStatus.STARTED
-        registry.add(connection, self.name, self.last_heartbeat.timestamp() + self.timeout)
+        # The score is when the job counts as abandoned.
+        if self.timeout != -1:
+            score = self.last_heartbeat.timestamp() + self.timeout
+        elif heartbeat_ttl is not None:
+            score = self.last_heartbeat.timestamp() + heartbeat_ttl
+        else:
+            score = math.inf
+        registry.add(connection, self.name, score)
         self.save(connection=connection)
 
     def after_execution(

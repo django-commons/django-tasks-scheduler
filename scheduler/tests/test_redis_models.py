@@ -216,6 +216,45 @@ class TestQueueCleanRegistries(SchedulerBaseCase):
         # assert
         self.assertTrue(queue.failed_job_registry.exists(queue.connection, job.name))
 
+    def test_failure_callback_raises__the_other_abandoned_jobs_are_still_handled(self):
+        # arrange
+        queue = get_queue("default")
+        jobs = [
+            queue.create_and_enqueue_job(test_job, timeout=60, on_failure=Callback(failing_job)),
+            queue.create_and_enqueue_job(test_job, timeout=60),
+        ]
+        for i, job in enumerate(jobs):
+            queue.active_job_registry.add(queue.connection, job.name, current_timestamp() - 3600 + i)
+        # act
+        queue.clean_registries()
+        # assert
+        for job in jobs:
+            self.assertTrue(queue.failed_job_registry.exists(queue.connection, job.name))
+            self.assertFalse(queue.active_job_registry.exists(queue.connection, job.name))
+
+    def test_running_job_without_timeout__is_not_abandoned(self):
+        for heartbeat_ttl in (None, 90):
+            with self.subTest(heartbeat_ttl=heartbeat_ttl):
+                # arrange
+                queue = get_queue("default")
+                job = queue.create_and_enqueue_job(test_job, timeout=-1)
+                job.prepare_for_execution("worker", queue.active_job_registry, queue.connection, heartbeat_ttl)
+                # act
+                queue.clean_registries()
+                # assert
+                self.assertTrue(queue.active_job_registry.exists(queue.connection, job.name))
+                self.assertFalse(queue.failed_job_registry.exists(queue.connection, job.name))
+
+    def test_job_without_timeout_whose_heartbeats_stopped__moved_to_failed_registry(self):
+        # arrange
+        queue = get_queue("default")
+        job = queue.create_and_enqueue_job(test_job, timeout=-1)
+        job.prepare_for_execution("worker", queue.active_job_registry, queue.connection, heartbeat_ttl=90)
+        # act
+        queue.clean_registries(timestamp=current_timestamp() + 100)
+        # assert
+        self.assertTrue(queue.failed_job_registry.exists(queue.connection, job.name))
+
 
 class TestQueueAdmin(SchedulerBaseCase):
     def test_admin_list_view(self):

@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.core.exceptions import ValidationError
 
 from scheduler import settings
@@ -45,6 +47,20 @@ class TestCronTask(BaseTestCases.TestBaseTask):
         self.assertIsNotNone(task.last_successful_run)
         self.assertTrue(task.is_scheduled())
         self.assertNotEqual(task.job_name, first_run_id)
+
+    def test_failed_execution_is_recorded_when_emailing_the_admins_fails(self):
+        task = task_factory(self.task_type, callable_name="scheduler.tests.jobs.failing_job")
+        first_run_id = task.job_name
+        entry = JobModel.get(first_run_id, connection=task.rqueue.connection)
+
+        with patch("scheduler.models.task.mail_admins", side_effect=ConnectionRefusedError("mail server down")):
+            task.rqueue.run_sync(entry)
+
+        task.refresh_from_db()
+        self.assertEqual(1, task.failed_runs)
+        self.assertIsNotNone(task.last_failed_run)
+        self.assertTrue(task.is_scheduled())
+        self.assertNotEqual(first_run_id, task.job_name)
 
     def test_check_rescheduled_after_failed_execution(self):
         task = task_factory(self.task_type, callable_name="scheduler.tests.jobs.failing_job")

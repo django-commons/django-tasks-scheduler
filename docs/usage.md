@@ -89,7 +89,8 @@ It is possible to view list of executions of a task, as well as the details of a
 
 * Select whether the job should take priority over existing queued jobs when it is queued (jobs waiting to be executed)
   by using **at front**.
-* **Timeout** specifies the maximum time in seconds the job is allowed to run. blank value means it can run forever.
+* **Timeout** specifies the maximum time in seconds the job is allowed to run. A blank value uses
+  `DEFAULT_JOB_TIMEOUT`, and `-1` means it can run forever.
 * **Result TTL** (Time to live): The time to live value (in seconds) of the job result.
     - `-1`: Result never expires, you should delete jobs manually.
     - `0`: Result gets deleted immediately.

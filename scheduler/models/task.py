@@ -80,11 +80,14 @@ def failure_callback(job: JobModel, connection: ConnectionType, result: Any, *ar
     if task is None:
         logger.warning(f"Could not find task for job {job.name}")
         return
-    mail_admins(
-        f"Task {task.id}/{task.name} has failed",
-        "See django-admin for logs",
-    )
     _complete_run(task, job, connection, failed=True)
+    try:
+        mail_admins(
+            f"Task {task.id}/{task.name} has failed",
+            "See django-admin for logs",
+        )
+    except Exception:
+        logger.exception(f"Could not email the admins that task {task.name} has failed")
 
 
 def success_callback(job: JobModel, connection: ConnectionType, result: Any, *args: Any, **kwargs: Any) -> None:
