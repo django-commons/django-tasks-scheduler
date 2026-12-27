@@ -4,6 +4,8 @@
 
 ### 🐛 Bug Fixes
 
+- Fix the suspend, resume and kill-worker commands. Kill-worker stops the worker once its current job finishes, and no
+  longer signals other processes in the worker's process group
 - "At front" is no longer ignored for scheduled tasks
 - Fix queues configured with `SENTINELS` failing with the Valkey broker
 

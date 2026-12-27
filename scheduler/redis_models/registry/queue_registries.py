@@ -38,6 +38,18 @@ class QueuedJobRegistry(JobNamesRegistry):
                 pipe.execute()
 
 
+class WorkerWakeupRegistry(JobNamesRegistry):
+    """Not a registry of jobs: a worker blocks on this along with its queues, so adding an entry wakes it up."""
+
+    _element_key_template: ClassVar[str] = ":workers:wakeup:{}"
+
+    def wake_up(self, connection: ConnectionType) -> None:
+        with connection.pipeline() as pipeline:
+            self.add(pipeline, "wakeup", 0)
+            pipeline.expire(self._key, 60)  # a worker that is not blocking has no use for it
+            pipeline.execute()
+
+
 class FinishedJobRegistry(JobNamesRegistry):
     _element_key_template: ClassVar[str] = ":registry:{}:finished_jobs"
 

@@ -20,7 +20,14 @@ from typing import Any, cast
 
 import scheduler
 from scheduler.helpers.queues import get_queue
-from scheduler.redis_models import DequeueTimeout, JobModel, JobStatus, WorkerModel
+from scheduler.redis_models import (
+    DequeueInterrupted,
+    DequeueTimeout,
+    JobModel,
+    JobStatus,
+    WorkerModel,
+    WorkerWakeupRegistry,
+)
 from scheduler.settings import SCHEDULER_CONFIG, get_queue_configuration, logger
 from scheduler.types import (
     Broker,
@@ -321,7 +328,7 @@ class Worker:
         self.log(INFO, f"""Listening to queues {", ".join(qnames)}...""")
 
     def _check_for_suspension(self, burst: bool) -> None:
-        """Check to see if workers have been suspended by `rq suspend`"""
+        """Blocks while the worker is suspended (see `SuspendWorkCommand`), keeping its broker record alive."""
         before_state = None
         notified = False
         while self._model.is_suspended:
@@ -337,6 +344,16 @@ class Worker:
                 self._model.set_field("state", WorkerStatus.SUSPENDED, connection=self.connection)
                 notified = True
             time.sleep(1)
+            try:
+                self.refresh()  # `ResumeWorkCommand` updates the record in the broker
+                last_heartbeat = self._model.last_heartbeat
+                if (
+                    last_heartbeat is None
+                    or (utcnow() - last_heartbeat).total_seconds() >= self.job_monitoring_interval
+                ):
+                    self._model.heartbeat(self.connection)
+            except ConnectionErrorTypes as conn_err:
+                self.log(ERROR, f"Could not connect while suspended: {conn_err} Retrying...")
 
         if before_state:
             self._model.set_field("state", before_state, connection=self.connection)
@@ -385,8 +402,15 @@ class Worker:
         idle_since = utcnow()
         idle_time_left = max_idle_time
         job, queue = None, None
+        wakeup_registry = WorkerWakeupRegistry(self.name)
+        interrupted = False
         while True:
             try:
+                if interrupted:
+                    self.refresh()
+                    self._check_for_suspension(self.burst)
+                    interrupted = False
+                    idle_since, idle_time_left = utcnow(), max_idle_time  # being suspended is not being idle
                 self._model.heartbeat(self.connection)
 
                 if self.should_run_maintenance_tasks():
@@ -396,11 +420,15 @@ class Worker:
                     timeout = min(timeout, idle_time_left)
 
                 self.log(DEBUG, f"Fetching jobs on queues {qnames} and timeout {timeout}")
-                job, queue = Queue.dequeue_any(self._ordered_queues, timeout, connection=self.connection)
+                job, queue = Queue.dequeue_any(
+                    self._ordered_queues, timeout, connection=self.connection, wakeup_registry=wakeup_registry
+                )
                 if job is not None and queue is not None:
                     self.reorder_queues(reference_queue=queue)
                     self.log(INFO, f"Popped job `{job.name}` from `{queue.name}`")
                 break
+            except DequeueInterrupted:
+                interrupted = True
             except DequeueTimeout:
                 if max_idle_time is not None:
                     idle_for = (utcnow() - idle_since).total_seconds()
