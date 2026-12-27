@@ -8,9 +8,10 @@ from django.test import TestCase, override_settings
 
 from scheduler import settings
 from scheduler.helpers.queues import get_queue
+from scheduler.tests import conf
 
 
-@override_settings(SCHEDULER_QUEUES={"default": {"HOST": "localhost", "PORT": 6379, "DB": 0}})
+@override_settings(SCHEDULER_QUEUES={"default": {"HOST": "localhost", "PORT": conf.BROKER_PORT, "DB": 0}})
 class SchedulerStatsTest(TestCase):
     EXPECTED_OUTPUT = {
         "queues": [

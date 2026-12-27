@@ -1,5 +1,6 @@
 import multiprocessing
 from datetime import timedelta
+from unittest import skipIf
 
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
@@ -12,9 +13,14 @@ from scheduler.admin.task_admin import job_execution_of
 from scheduler.helpers.queues import get_queue
 from scheduler.models import Task, TaskKwarg, TaskType
 from scheduler.redis_models import JobModel
+from scheduler.tests import conf
+from scheduler.types import Broker
 from scheduler.worker import Worker, create_worker
 
 multiprocessing.set_start_method("fork")
+
+# fakeredis lives in the memory of one process, so its workers run jobs in-process and have no child to kill.
+requires_forking_worker = skipIf(conf.BROKER == Broker.FAKEREDIS, "fakeredis workers do not fork")
 
 
 def _run_worker_process(worker: Worker, **kwargs):

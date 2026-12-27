@@ -3,9 +3,9 @@ from unittest import mock
 
 from redis.retry import Retry
 
-from scheduler.helpers.queues.getters import _fail_fast_kwargs, _get_connection
+from scheduler.helpers.queues.getters import _fail_fast_kwargs, _get_connection, get_queue
 from scheduler.settings import SCHEDULER_CONFIG
-from scheduler.tests import conf  # noqa: F401  -- applies FAKEREDIS=True when running this module alone
+from scheduler.tests import conf
 from scheduler.tests.testtools import SchedulerBaseCase
 from scheduler.types import Broker, BrokerMetaData, QueueConfiguration
 
@@ -26,6 +26,18 @@ class TestFailFastKwargs(SchedulerBaseCase):
         original = {}
         _fail_fast_kwargs(original)
         self.assertEqual(original, {})
+
+
+class TestBrokerUnderTest(SchedulerBaseCase):
+    def test_suite_runs_against_the_requested_broker(self):
+        """CI's Valkey and fakeredis jobs once ran against Redis, and passed."""
+        connection = get_queue("default").connection
+
+        client_module = type(connection).__module__.split(".")[0]
+        self.assertEqual(conf.BROKER.value, client_module)
+        if conf.BROKER != Broker.FAKEREDIS:
+            self.assertEqual(conf.BROKER_PORT, connection.connection_pool.connection_kwargs["port"])
+            self.assertEqual(conf.BROKER == Broker.VALKEY, "valkey_version" in connection.info("server"))
 
 
 class TestGetConnectionFailFast(SchedulerBaseCase):

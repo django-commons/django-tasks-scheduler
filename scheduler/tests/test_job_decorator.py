@@ -12,6 +12,7 @@ from ..redis_models import JobStatus
 from ..redis_models.job import JobModel
 from ..worker import create_worker, get_current_job
 from . import conf  # noqa
+from .testtools import requires_forking_worker
 
 
 @job()
@@ -247,6 +248,7 @@ class JobDecoratorTest(TestCase):
         self.assertEqual(job.status, JobStatus.FINISHED)
         self.assertEqual(job.args, (MyClass(),))
 
+    @requires_forking_worker
     def test_job_decorator_delay_with_param_worker_thread(self):
         queue_name = "default"
 

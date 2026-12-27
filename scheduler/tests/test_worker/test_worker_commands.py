@@ -12,6 +12,7 @@ from ...worker import create_worker
 from ...worker.commands import StopJobCommand, SuspendWorkCommand, send_command
 from ...worker.commands.worker_commands import WorkerCommand
 from ..test_views.base import BaseTestCase
+from ..testtools import requires_forking_worker
 
 
 def _callback_func():
@@ -71,6 +72,7 @@ class WorkerCommandsTest(BaseTestCase):
 
                 self.assertEqual(command_name, command.command_name)
 
+    @requires_forking_worker
     @mock.patch("scheduler.redis_models.job.JobModel.call_stopped_callback")
     def test_stop_job_command__success(self, mock_stopped_callback):
         # Arrange
