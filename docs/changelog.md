@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### 🐛 Bug Fixes
+
+- Fix queues configured with `SENTINELS` failing with the Valkey broker
+
 ## v4.5.0 🌈
 
 ### 🚀 Features
