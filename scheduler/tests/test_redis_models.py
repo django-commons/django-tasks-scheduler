@@ -369,7 +369,7 @@ class TestJobModelTaskIndexing(SchedulerBaseCase):
 
         JobModel.prune_task_index(999, conn)
 
-        self.assertEqual({alive.name.encode()}, conn.smembers(JobModel._task_key_template.format(999)))
+        self.assertEqual({alive.name.encode()}, set(conn.smembers(JobModel._task_key_template.format(999))))
 
     def test_job_model_indexes_task_jobs_on_save_and_cleans_on_delete(self):
         queue = get_queue("default")

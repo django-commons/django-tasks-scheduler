@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 from scheduler.helpers.utils import utcnow
 from scheduler.redis_models.base import MAX_KEYS, HashModel
 from scheduler.settings import SCHEDULER_CONFIG, logger
-from scheduler.types import ConnectionType
+from scheduler.types import ConnectionType, PipelineType
 
 
 class WorkerStatus(str, Enum):
@@ -50,6 +50,17 @@ class WorkerModel(HashModel):
     _list_key: ClassVar[str] = ":workers:ALL:"
     _children_key_template: ClassVar[str] = ":queue-workers:{}:"
     _element_key_template: ClassVar[str] = ":workers:{}"
+    # Commands (and the job execution process) write these through their own copy of the model, so saving all fields of
+    # another copy must not write back the stale values it holds.
+    _shared_fields: ClassVar[frozenset[str]] = frozenset(
+        {"is_suspended", "stopped_job_name", "shutdown_requested_date"}
+    )
+
+    def _save_in(self, pipeline: PipelineType, save_all: bool = False) -> None:
+        if save_all and not self._save_all:  # `_save_all` is set until a new worker's first save, which writes it all
+            self._dirty_fields |= {f.name for f in dataclasses.fields(self)} - self._shared_fields
+            save_all = False
+        super(WorkerModel, self)._save_in(pipeline, save_all)
 
     def save(self, connection: ConnectionType, save_all: bool = False, ttl: int | None = None) -> None:
         """Saves the worker in one round trip, keeping its record for `ttl` seconds (default: its ttl plus 60)."""

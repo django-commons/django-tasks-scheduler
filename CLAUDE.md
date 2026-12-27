@@ -26,7 +26,8 @@ uv run python manage.py test --tag multiprocess scheduler
 ```
 
 `FAKEREDIS=True` runs the suite against an in-memory broker, with no Redis needed — the fastest way to
-iterate. `BROKER_PORT` overrides the port when running against a real broker (6379 Redis, 6380 Valkey in CI).
+iterate. `BROKER` selects the broker (`redis`, `valkey` or `fakeredis`; `valkey` needs `uv sync --extra valkey`), and
+`BROKER_PORT` overrides the port of a real one (6379 Redis, 6380 Valkey in CI).
 There is no docker-compose file in the repo; for a real broker, run one yourself, e.g.
 `redis-server --port 6379 --daemonize yes --save '' --appendonly no`.
 

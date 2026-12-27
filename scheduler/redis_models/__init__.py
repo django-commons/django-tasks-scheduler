@@ -1,6 +1,7 @@
 __all__ = [
     "ActiveJobRegistry",
     "CanceledJobRegistry",
+    "DequeueInterrupted",
     "DequeueTimeout",
     "FailedJobRegistry",
     "FinishedJobRegistry",
@@ -14,13 +15,14 @@ __all__ = [
     "ScheduledJobRegistry",
     "SchedulerLock",
     "WorkerModel",
+    "WorkerWakeupRegistry",
     "as_str",
 ]
 
 from .base import as_str
 from .job import JobModel, JobStatus
 from .lock import KvLock, SchedulerLock
-from .registry.base_registry import DequeueTimeout, JobNamesRegistry
+from .registry.base_registry import DequeueInterrupted, DequeueTimeout, JobNamesRegistry
 from .registry.queue_registries import (
     ActiveJobRegistry,
     CanceledJobRegistry,
@@ -28,6 +30,7 @@ from .registry.queue_registries import (
     FinishedJobRegistry,
     QueuedJobRegistry,
     ScheduledJobRegistry,
+    WorkerWakeupRegistry,
 )
 from .result import Result, ResultType
 from .worker import WorkerModel

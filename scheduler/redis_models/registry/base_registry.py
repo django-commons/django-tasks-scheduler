@@ -12,6 +12,10 @@ class DequeueTimeout(Exception):
     pass
 
 
+class DequeueInterrupted(Exception):
+    """Raised instead of returning a job when the worker was woken up, e.g. to be suspended."""
+
+
 @dataclasses.dataclass(slots=True, kw_only=True)
 class ZSetModel(BaseModel):
     def cleanup(self, connection: ConnectionType, timestamp: float | None = None) -> None:

@@ -1,4 +1,4 @@
-from scheduler.redis_models import WorkerModel
+from scheduler.redis_models import WorkerModel, WorkerWakeupRegistry
 from scheduler.settings import logger
 from scheduler.types import ConnectionType
 from scheduler.worker.commands.worker_commands import WorkerCommand
@@ -19,6 +19,8 @@ class SuspendWorkCommand(WorkerCommand):
             logger.warning(f"Worker {self.worker_name} already suspended")
             return
         worker_model.set_field("is_suspended", True, connection=connection)
+        # An idle worker is blocked waiting for a job, and would take the next one before noticing it is suspended.
+        WorkerWakeupRegistry(self.worker_name).wake_up(connection)
         logger.info(f"Worker {self.worker_name} suspended")
 
 

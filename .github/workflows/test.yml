@@ -145,7 +145,7 @@ jobs:
           UV_WORKING_DIR: testproject/
         if: ${{ matrix.coverage != 'yes' }}
         run: |
-          export FAKEREDIS=${{ matrix.broker == 'fakeredis' }}
+          export BROKER=${{ matrix.broker }}
           if [ ${{ matrix.broker == 'valkey' }} == true ]; then
             export BROKER_PORT=6380
           else

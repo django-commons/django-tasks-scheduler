@@ -11,6 +11,7 @@ from scheduler.helpers.utils import current_timestamp, utcnow
 from scheduler.redis_models import (
     ActiveJobRegistry,
     CanceledJobRegistry,
+    DequeueInterrupted,
     FailedJobRegistry,
     FinishedJobRegistry,
     JobModel,
@@ -21,6 +22,7 @@ from scheduler.redis_models import (
     ResultType,
     ScheduledJobRegistry,
     SchedulerLock,
+    WorkerWakeupRegistry,
     as_str,
 )
 from scheduler.settings import SCHEDULER_CONFIG, logger
@@ -281,6 +283,7 @@ class Queue:
             queue_name=self.name,
             task_type=task_type,
             scheduled_task_id=scheduled_task_id,
+            at_front=at_front,  # read by the scheduler when a scheduled job comes due
         )
         if when is None:
             job_model = self.enqueue_job(job_model, at_front=at_front)
@@ -341,7 +344,11 @@ class Queue:
 
     @classmethod
     def dequeue_any(
-        cls, queues: list[Self], timeout: int | None, connection: ConnectionType
+        cls,
+        queues: list[Self],
+        timeout: int | None,
+        connection: ConnectionType,
+        wakeup_registry: WorkerWakeupRegistry | None = None,
     ) -> tuple[JobModel | None, Self | None]:
         """Class method returning a Job instance at the front of the given set of Queues, where the order of the queues
         is important.
@@ -352,16 +359,22 @@ class Queue:
         :param queues: List of Queue objects
         :param timeout: Timeout for the pop operation
         :param connection: Broker Connection
+        :param wakeup_registry: Registry whose entries interrupt the wait, ahead of any job
+        :raises DequeueInterrupted: If an entry was added to `wakeup_registry`
         :returns: Tuple of Job, Queue
         """
 
-        registries = [q.queued_job_registry for q in queues]
+        registries: list[JobNamesRegistry] = [q.queued_job_registry for q in queues]
+        if wakeup_registry is not None:
+            registries.insert(0, wakeup_registry)
         while True:
             # No compacting first: that checked every queued job on every dequeue. A popped job whose data has expired
             # is skipped below instead, and maintenance compacts the queues periodically.
-            registry_key, job_name = QueuedJobRegistry.pop(connection, registries, timeout)
+            registry_key, job_name = JobNamesRegistry.pop(connection, registries, timeout)
             if job_name is None:
                 return None, None
+            if wakeup_registry is not None and registry_key == wakeup_registry.key:
+                raise DequeueInterrupted
 
             queue = next(filter(lambda q: q.queued_job_registry.key == registry_key, queues), None)
             if queue is None:

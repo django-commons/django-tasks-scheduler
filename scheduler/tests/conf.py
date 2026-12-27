@@ -7,8 +7,15 @@ import scheduler.settings as scheduler_settings
 from scheduler.settings import conf_settings
 from scheduler.types import Broker
 
+# The broker to test against (a `Broker` value), and the port it listens on. `FAKEREDIS=True` is a shorthand for
+# `BROKER=fakeredis`.
+BROKER = Broker(os.getenv("BROKER", "redis"))
+if os.getenv("FAKEREDIS", "false").lower() == "true":
+    BROKER = Broker.FAKEREDIS
+BROKER_PORT = int(os.getenv("BROKER_PORT", "6379"))
+
 settings.SCHEDULER_QUEUES = {
-    "default": {"HOST": "localhost", "PORT": 6379, "DB": 0},
+    "default": {"HOST": "localhost", "PORT": BROKER_PORT, "DB": 0},
     "test": {"HOST": "localhost", "PORT": 1, "DB": 1},
     "sentinel": {
         "SENTINELS": [("localhost", 26736), ("localhost", 26737)],
@@ -31,12 +38,12 @@ settings.SCHEDULER_QUEUES = {
     },
     "test3": {
         "HOST": "localhost",
-        "PORT": 6379,
+        "PORT": BROKER_PORT,
         "DB": 1,
     },
     "async": {
         "HOST": "localhost",
-        "PORT": 6379,
+        "PORT": BROKER_PORT,
         "DB": 1,
         "ASYNC": False,
     },
@@ -52,41 +59,41 @@ settings.SCHEDULER_QUEUES = {
     },
     "django_tasks_scheduler_test": {
         "HOST": "localhost",
-        "PORT": 6379,
+        "PORT": BROKER_PORT,
         "DB": 0,
     },
     "scheduler_scheduler_active_test": {
         "HOST": "localhost",
-        "PORT": 6379,
+        "PORT": BROKER_PORT,
         "DB": 0,
         "ASYNC": False,
     },
     "scheduler_scheduler_inactive_test": {
         "HOST": "localhost",
-        "PORT": 6379,
+        "PORT": BROKER_PORT,
         "DB": 0,
         "ASYNC": False,
     },
     "worker_scheduler_active_test": {
         "HOST": "localhost",
-        "PORT": 6379,
+        "PORT": BROKER_PORT,
         "DB": 0,
         "ASYNC": False,
     },
     "worker_scheduler_inactive_test": {
         "HOST": "localhost",
-        "PORT": 6379,
+        "PORT": BROKER_PORT,
         "DB": 0,
         "ASYNC": False,
     },
     "django_tasks_scheduler_test2": {
         "HOST": "localhost",
-        "PORT": 6379,
+        "PORT": BROKER_PORT,
         "DB": 0,
     },
     "test_scheduler": {
         "HOST": "localhost",
-        "PORT": 6379,
+        "PORT": BROKER_PORT,
         "DB": 0,
     },
 }
@@ -100,9 +107,8 @@ for _queue_settings in settings.SCHEDULER_QUEUES.values():
 
 conf_settings()
 
-if os.getenv("FAKEREDIS", "False") == "True":  # pragma: no cover
-    # BROKER is a SchedulerConfiguration setting, not a per-queue one. Mutate the live config object in place (the
-    # same instance the connection helpers imported by reference) so every queue uses fakeredis instead of a real
-    # Redis. Reassigning settings.SCHEDULER_CONFIG would not work here: conf_settings() rebinds the module global to
-    # a new object, leaving already-imported references pointing at the old one.
-    scheduler_settings.SCHEDULER_CONFIG.BROKER = Broker.FAKEREDIS
+# BROKER is a SchedulerConfiguration setting, not a per-queue one. Mutate the live config object in place (the same
+# instance the connection helpers imported by reference) so every queue uses it. Reassigning settings.SCHEDULER_CONFIG
+# would not work here: conf_settings() rebinds the module global to a new object, leaving already-imported references
+# pointing at the old one.
+scheduler_settings.SCHEDULER_CONFIG.BROKER = BROKER
