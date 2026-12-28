@@ -5,6 +5,7 @@
 
 import logging
 import time
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
 from scheduler.types import ConnectionType
@@ -46,6 +47,33 @@ class JobNotFoundError(JobResultError):
     """The job or its result no longer exists."""
 
 
+def poll(timeout: float | None, poll_interval: float) -> Iterator[None]:
+    """Yields until `timeout` seconds have passed, sleeping in between, first for `poll_interval` seconds and then for
+    longer. It yields at least once, and once more at the very end."""
+    deadline = None if timeout is None else time.monotonic() + timeout
+    while True:
+        yield
+        delay = poll_interval
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            delay = min(delay, remaining)
+        time.sleep(delay)
+        poll_interval = min(poll_interval * 2, MAX_POLL_INTERVAL)
+
+
+def warn_if_waiting_inside_job(awaited: str) -> None:
+    from scheduler.helpers.queues import get_current_job
+
+    current_job = get_current_job()
+    if current_job is not None:
+        logger.warning(
+            f"Waiting for {awaited} inside job {current_job.name}: if all workers wait like this, none is left to "
+            f"run the jobs they wait for"
+        )
+
+
 def wait_for_result(
     job: "JobModel",
     timeout: float | None,
@@ -64,22 +92,17 @@ def wait_for_result(
     :raises JobNotFoundError: If the job or its result no longer exists
     :raises ValueError: If the job's result is not kept (`result_ttl=0`)
     """
-    from scheduler.helpers.queues import get_current_job, get_queue
+    from scheduler.helpers.queues import get_queue
     from scheduler.redis_models import JobStatus
 
     if job.success_ttl == 0:
         raise ValueError(f"The result of job {job.name} is not kept (result_ttl=0), so it cannot be waited for")
-    current_job = get_current_job()
-    if current_job is not None:
-        logger.warning(
-            f"Waiting for job {job.name} inside job {current_job.name}: if all workers wait like this, none is left to "
-            f"run the jobs they wait for"
-        )
+    warn_if_waiting_inside_job(f"job {job.name}")
     if connection is None:
         connection = get_queue(job.queue_name).connection
 
-    deadline = None if timeout is None else time.monotonic() + timeout
-    while True:
+    status = None
+    for _ in poll(timeout, poll_interval):
         status, result = _read_outcome(job.name, connection)
         if status is None:
             raise JobNotFoundError(job.name, "does not exist, it was deleted or has expired")
@@ -91,15 +114,8 @@ def wait_for_result(
             if result is None:
                 raise JobNotFoundError(job.name, "is finished, but its result has expired")
             return result.return_value
-
-        delay = poll_interval
-        if deadline is not None:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise JobWaitTimeoutError(job.name, f"was not done within {timeout} seconds, it is {status.value}")
-            delay = min(delay, remaining)
-        time.sleep(delay)
-        poll_interval = min(poll_interval * 2, MAX_POLL_INTERVAL)
+    current = status.value if status is not None else "unknown"
+    raise JobWaitTimeoutError(job.name, f"was not done within {timeout} seconds, it is {current}")
 
 
 def _read_outcome(job_name: str, connection: ConnectionType) -> tuple["JobStatus | None", "Result | None"]:

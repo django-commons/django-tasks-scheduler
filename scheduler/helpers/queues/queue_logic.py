@@ -9,7 +9,9 @@ from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime, timedelta
 from typing import Any, ClassVar, cast
 
+from scheduler.helpers import groups
 from scheduler.helpers.callback import Callback
+from scheduler.helpers.groups import JobGroup
 from scheduler.helpers.retry import Retry
 from scheduler.helpers.sequences import Step
 from scheduler.helpers.utils import current_timestamp, utcnow
@@ -32,6 +34,7 @@ from scheduler.redis_models import (
     WorkerWakeupRegistry,
     as_str,
 )
+from scheduler.redis_models.job import generate_job_name
 from scheduler.settings import SCHEDULER_CONFIG, QueueNotFoundError, get_queue_configuration, logger
 from scheduler.types import ConnectionType, FunctionReferenceType, PipelineType, Self, WatchErrorTypes
 
@@ -233,7 +236,7 @@ class Queue:
                 for vanished_name in awaited_names & vanished:
                     pipeline.sadd(JobModel.dependents_key(vanished_name), name)
             pipeline.execute()
-        self._end_jobs(lambda _: dict.fromkeys(vanished, JobStatus.CANCELED), lambda _: None)
+        self._end_jobs(lambda _: dict.fromkeys(vanished, JobStatus.CANCELED), lambda _: ())
 
     def _requeue_lost_jobs(self) -> None:
         """Queues again the jobs whose worker was interrupted between taking them from the queue and starting them.
@@ -366,7 +369,7 @@ class Queue:
         task_type: str | None = None,
         scheduled_task_id: int | None = None,
         retry: Retry | None = None,
-        depends_on: JobModel | Iterable[JobModel] | None = None,
+        depends_on: JobModel | JobGroup | Iterable[JobModel | JobGroup] | None = None,
         allow_failure: bool = False,
     ) -> JobModel:
         """Creates a job to represent the delayed function call and enqueues it.
@@ -387,13 +390,13 @@ class Queue:
         :param task_type: The task type
         :param scheduled_task_id: The scheduled task id
         :param retry: How often to run the job again when it fails
-        :param depends_on: A job, or several, that must succeed before this one starts
+        :param depends_on: A job, a `JobGroup`, or several, that must succeed before this one starts
         :param allow_failure: Whether to start once they are done even if they have not succeeded
         :returns: The enqueued Job
         :raises NoSuchJobError: If a job in `depends_on` does not exist
         :raises InvalidJobOperation: If a job in `depends_on` was canceled, unless `allow_failure` is set
         """
-        dependencies = self._dependency_names(depends_on)
+        dependencies, group_names = self._read_dependencies(depends_on)
         if dependencies and when is not None:
             raise ValueError("A job cannot have both `depends_on` and `when`")
         status = JobStatus.QUEUED if when is None else JobStatus.SCHEDULED
@@ -422,7 +425,7 @@ class Queue:
             save=False,
         )
         if dependencies:
-            job_model = self._enqueue_after(job_model, dependencies)
+            job_model = self._enqueue_after(job_model, dependencies, group_names)
         elif when is None:
             job_model = self.enqueue_job(job_model, at_front=at_front)
         elif isinstance(when, datetime):
@@ -432,16 +435,30 @@ class Queue:
             raise TypeError(f"Invalid type for when=`{when}`")
         return job_model
 
-    def _dependency_names(self, depends_on: JobModel | Iterable[JobModel] | None) -> list[str]:
+    def _read_dependencies(
+        self, depends_on: JobModel | JobGroup | Iterable[JobModel | JobGroup] | None
+    ) -> tuple[list[str], list[str]]:
+        """Returns the names of the jobs in `depends_on`, including those of the groups, and the names of the groups."""
         if depends_on is None:
-            return []
-        jobs = list(depends_on) if isinstance(depends_on, Iterable) else [depends_on]
-        if not all(isinstance(job, JobModel) for job in jobs):
-            raise TypeError(f"`depends_on` must be a job or a list of jobs, but received {depends_on!r}")
-        for queue_name in {job.queue_name for job in jobs} - {self.name}:
-            if not self._shares_broker_with(queue_name):
+            return [], []
+        dependencies = list(depends_on) if isinstance(depends_on, Iterable) else [depends_on]
+        job_names: list[str] = []
+        group_names = []
+        for dependency in dependencies:
+            if not isinstance(dependency, (JobModel, JobGroup)):
+                raise TypeError(f"`depends_on` must be a job, a group, or a list of them, but received {depends_on!r}")
+            queue_name = dependency.queue_name if isinstance(dependency, JobModel) else dependency.queue.name
+            if queue_name != self.name and not self._shares_broker_with(queue_name):
                 raise ValueError(f"A job on queue {self.name} cannot wait for one on {queue_name}, on another broker")
-        return list(dict.fromkeys(job.name for job in jobs))
+            if isinstance(dependency, JobModel):
+                job_names.append(dependency.name)
+                continue
+            names_in_group = dependency.job_names()
+            if not names_in_group:
+                raise NoSuchJobError(f"No such group: {dependency.name}, it has expired")
+            job_names.extend(names_in_group)
+            group_names.append(dependency.name)
+        return list(dict.fromkeys(job_names)), group_names
 
     def _shares_broker_with(self, queue_name: str) -> bool:
         try:
@@ -449,14 +466,14 @@ class Queue:
         except QueueNotFoundError:  # not from the settings, so there is nothing to compare
             return True
 
-    def _enqueue_after(self, job: JobModel, dependencies: list[str]) -> JobModel:
+    def _enqueue_after(self, job: JobModel, dependencies: list[str], group_names: list[str]) -> JobModel:
         """Saves a new job that starts after others, or enqueues it if they are done already."""
         self._prepare_new_job(job)
         while True:
             with self.connection.pipeline() as pipeline:
                 # Whatever ends or deletes a job changes its record, so it cannot do so unnoticed from here on.
                 _watch(pipeline, [JobModel.key_for(name) for name in dependencies])
-                waiting_on = self._unfinished_dependencies(job, dependencies)
+                waiting_on = self._unfinished_dependencies(job, dependencies, group_names)
                 pipeline.multi()
                 if waiting_on:
                     self._defer_in(pipeline, job, waiting_on)
@@ -472,8 +489,12 @@ class Queue:
             self._run_released([(self, job)])
         return job
 
-    def _unfinished_dependencies(self, job: JobModel, dependencies: list[str]) -> list[str]:
-        """Returns those of `dependencies` that the new job has to wait for."""
+    def _unfinished_dependencies(self, job: JobModel, dependencies: list[str], group_names: list[str]) -> list[str]:
+        """Returns those of `dependencies` that the new job has to wait for.
+
+        :param group_names: The groups they come from. These know the outcome of jobs that no longer exist.
+        """
+        outcomes = groups.read_outcomes(self.connection, group_names) if group_names else {}
         with self.connection.pipeline() as pipeline:
             for name in dependencies:
                 pipeline.hmget(JobModel.key_for(name), ["status", "queue_name"])
@@ -491,15 +512,18 @@ class Queue:
             ranks = pipeline.execute()
 
         waiting_on = []
-        for i, (name, (status, _)) in enumerate(zip(dependencies, found)):
+        for i, (name, (saved_status, _)) in enumerate(zip(dependencies, found)):
+            status = outcomes[name].value if name in outcomes else saved_status
+            if status == JobStatus.FINISHED.value or (name in outcomes and job.allow_failure):
+                continue
             if status is None:
                 raise NoSuchJobError(f"No such job: {name}")
-            if status == JobStatus.FINISHED.value:
-                continue
             if status == JobStatus.CANCELED.value:
                 if not job.allow_failure:
                     raise InvalidJobOperation(f"Cannot run a job after {name}, which was canceled")
             elif status in (JobStatus.FAILED.value, JobStatus.STOPPED.value):
+                if saved_status is None:
+                    raise NoSuchJobError(f"No such job: {name}, which failed")
                 if not job.allow_failure:
                     waiting_on.append(name)
             elif all(rank is None for rank in ranks[i * 5 : i * 5 + 5]):  # deleted, its data is only kept for a while
@@ -534,12 +558,18 @@ class Queue:
         """Called before saving a new job that does not go through `enqueue_job`. The Sentry integration extends it."""
 
     def _create_jobs(self, steps: Iterable[Step], options: dict[str, Any]) -> list[JobModel]:
-        """Returns a job for each step, without saving them."""
-        for option in ("name", "when", "depends_on"):
+        """Returns a job for each step, without saving them.
+
+        Their names only differ in the position at the end, as jobs queued in the same second run in the order of names.
+        """
+        for option in ("name", "when", "depends_on", "group"):
             if option in options:
                 raise TypeError(f"`{option}` cannot be set for several jobs at once")
         jobs = []
-        for step in steps:
+        steps = list(steps)
+        digits = max(6, len(str(len(steps))))
+        base_name = generate_job_name(self.name, reserve=digits + 1)
+        for i, step in enumerate(steps):
             if not isinstance(step, Step):
                 raise TypeError(f"Expected a call created with `step`, but received {step!r}")
             job = JobModel.create(
@@ -551,9 +581,93 @@ class Queue:
                 save=False,
                 **options,
             )
+            job.name = f"{base_name}:{i:0{digits}}"
             self._prepare_new_job(job)
             jobs.append(job)
         return jobs
+
+    def enqueue_many(self, steps: Iterable[Step], **options: Any) -> list[JobModel]:
+        """Enqueues a job for each step, in few round trips. They run in the order given.
+
+        Nothing is enqueued if one of the steps is invalid. If the broker fails partway, some jobs may be enqueued.
+
+        :param options: Options for every job, as for `create_and_enqueue_job`, except `name`, `when`, `depends_on` and
+            `allow_failure`
+        :returns: The jobs, in order
+        """
+        jobs = self._create_independent_jobs(steps, options)
+        self._execute_batches(self._batch_new_jobs(jobs), jobs)
+        return jobs
+
+    def enqueue_group(self, steps: Iterable[Step], name: str | None = None, **options: Any) -> JobGroup:
+        """Like `enqueue_many`, but returns a group to track the jobs with.
+
+        :param name: The group's name, generated if not given
+        :raises ValueError: If a group with this name exists already, or there are no steps
+        """
+        jobs = self._create_independent_jobs(steps, options)
+        if not jobs:
+            raise ValueError("A group needs at least one job")
+        group = JobGroup(name or generate_job_name(self.name), self, len(jobs), utcnow())
+        for job in jobs:
+            job.group = group.name
+        batches = self._batch_new_jobs(jobs)
+        # Before the first job, which may finish right after it is enqueued.
+        self._save_group(group, [job.name for job in jobs])
+        self._execute_batches(batches, jobs)
+        return group
+
+    def _create_independent_jobs(self, steps: Iterable[Step], options: dict[str, Any]) -> list[JobModel]:
+        if "allow_failure" in options:
+            raise TypeError("`allow_failure` has no effect on jobs that do not wait for others")
+        return self._create_jobs(steps, options)
+
+    def _save_group(self, group: JobGroup, job_names: list[str]) -> None:
+        group_key, jobs_key, outcomes_key = groups.group_keys(group.name)
+        already_exists = ValueError(f"Group {group.name} already exists")
+        with self.connection.pipeline() as pipeline:
+            _watch(pipeline, [group_key])
+            if pipeline.exists(group_key):
+                raise already_exists
+            pipeline.multi()
+            pipeline.delete(jobs_key, outcomes_key)
+            values: dict[Any, Any] = {
+                "queue_name": self.name,
+                "total": group.total,
+                "created_at": group.created_at.isoformat(),
+            }
+            pipeline.hset(group_key, mapping=values)
+            for start in range(0, len(job_names), BATCH_SIZE):
+                pipeline.rpush(jobs_key, *job_names[start : start + BATCH_SIZE])
+            groups.set_expiry(pipeline, group.name, groups.UNFINISHED_TTL)
+            try:
+                pipeline.execute()
+            except WatchErrorTypes:
+                raise already_exists from None
+
+    def _batch_new_jobs(self, jobs: list[JobModel]) -> list[PipelineType]:
+        """Returns transactions saving and enqueueing the jobs. Creating them serializes the jobs, so it fails if a job is
+        invalid, before anything is saved."""
+        score = self._next_score(at_front=bool(jobs) and jobs[0].at_front)
+        batches = []
+        for start in range(0, len(jobs), BATCH_SIZE):
+            batch = jobs[start : start + BATCH_SIZE]
+            pipeline = self.connection.pipeline()
+            for job in batch:
+                job.status = JobStatus.QUEUED
+                job.enqueued_at = utcnow()
+                job._save_in(pipeline)
+            if self._is_async:
+                pipeline.zadd(self.queued_job_registry.key, {job.name: score for job in batch})
+                pipeline.zadd(self.unstarted_job_registry.key, {job.name: 0 for job in batch})
+            batches.append(pipeline)
+        return batches
+
+    def _execute_batches(self, batches: list[PipelineType], jobs: list[JobModel]) -> None:
+        for pipeline in batches:
+            pipeline.execute()
+        if not self._is_async:
+            self._run_released([(self, job) for job in jobs])
 
     def enqueue_chain(self, steps: Iterable[Step], **options: Any) -> list[JobModel]:
         """Enqueues a job for each step, each starting once the one before has succeeded.
@@ -595,7 +709,7 @@ class Queue:
     def _end_jobs(
         self,
         decide: Callable[[PipelineType], dict[str, JobStatus]],
-        write: Callable[[PipelineType], None],
+        write: Callable[[PipelineType], Iterable[JobModel]],
     ) -> None:
         """Records that jobs have ended and releases or cancels the jobs waiting for them, in one transaction.
 
@@ -604,20 +718,26 @@ class Queue:
 
         :param decide: Returns how each job ended, `JobStatus.CANCELED` if it will not run. It may watch keys on the
             pipeline it is given.
-        :param write: Queues the commands recording it on the pipeline it is given. Like `decide`, it may be called
-            several times.
+        :param write: Queues the commands recording it on the pipeline it is given, and returns the jobs, as far as they
+            exist, to record the outcome in their groups too. Like `decide`, it may be called several times.
         """
         while True:
             with self.connection.pipeline() as pipeline:
-                plan = self._plan_dependents(pipeline, decide(pipeline))
+                outcomes = decide(pipeline)
+                plan = self._plan_dependents(pipeline, outcomes)
                 pipeline.multi()
-                write(pipeline)
+                grouped = [
+                    (job.group, job.name, outcomes[job.name]) for job in write(pipeline) if job.group is not None
+                ]
                 self._apply_plan(pipeline, plan)
+                for group_name, job_name, status in grouped:
+                    groups.save_outcome(pipeline, group_name, job_name, status)
                 try:
                     pipeline.execute()
                 except WatchErrorTypes:
                     continue
             break
+        groups.expire_done_groups(self.connection, {group_name for group_name, _, _ in grouped})
         to_run = [(self._queue_of(job), job) for job in plan.released]
         self._run_released([(queue, job) for queue, job in to_run if not queue.is_async])
 
@@ -674,13 +794,17 @@ class Queue:
 
     def _queue_of(self, job: JobModel) -> "Queue":
         """Returns the job's queue, which is on the same broker."""
-        if job.queue_name == self.name:
+        return self.on_same_broker(job.queue_name)
+
+    def on_same_broker(self, queue_name: str) -> "Queue":
+        """Returns the queue with the given name, using the same connection."""
+        if queue_name == self.name:
             return self
         try:
-            is_async = get_queue_configuration(job.queue_name).ASYNC
+            is_async = get_queue_configuration(queue_name).ASYNC
         except QueueNotFoundError:
             is_async = True
-        return Queue(self.connection, job.queue_name, is_async=is_async)
+        return Queue(self.connection, queue_name, is_async=is_async)
 
     @staticmethod
     def _run_released(released: list[tuple["Queue", JobModel]]) -> None:
@@ -794,7 +918,7 @@ class Queue:
         result_type = ResultType.SUCCESSFUL if status == JobStatus.FINISHED else ResultType.FAILED
         dirty_fields, save_all = set(job._dirty_fields), job._save_all
 
-        def write(pipeline: PipelineType) -> None:
+        def write(pipeline: PipelineType) -> Iterable[JobModel]:
             job._dirty_fields, job._save_all = set(dirty_fields), save_all  # a discarded attempt has cleared them
             job.after_execution(
                 job_info_ttl,
@@ -815,6 +939,7 @@ class Queue:
             )
             self.unstarted_job_registry.delete(pipeline, job.name)
             self._add_to_totals(job, pipeline)
+            return [job]
 
         self._end_jobs(lambda _: {job.name: status}, write)
 
@@ -938,7 +1063,7 @@ class Queue:
             has_not_run = job.status in (JobStatus.QUEUED, JobStatus.SCHEDULED, JobStatus.DEFERRED)
             return {job_name: JobStatus.CANCELED if has_not_run else JobStatus.STOPPED}
 
-        def write(pipeline: PipelineType) -> None:
+        def write(pipeline: PipelineType) -> Iterable[JobModel]:
             canceled = job.status in (JobStatus.QUEUED, JobStatus.DEFERRED)
             job.set_field("status", JobStatus.CANCELED if canceled else JobStatus.STOPPED, connection=pipeline)
             self._remove_from_registries(job_name, connection=pipeline)
@@ -947,8 +1072,44 @@ class Queue:
             else:
                 expires_at = current_timestamp() + SCHEDULER_CONFIG.DEFAULT_FAILURE_TTL
                 self.finished_job_registry.add(pipeline, job_name, expires_at)
+            return [job]
 
         self._end_jobs(decide, write)
+
+    def cancel_unstarted_jobs(self, job_names: Sequence[str], group_name: str) -> int:
+        """Cancels those of the group's jobs that are queued, or scheduled to be retried.
+
+        :returns: How many were canceled
+        """
+        canceled = 0
+        for start in range(0, len(job_names), BATCH_SIZE):
+            canceled += self._cancel_unstarted_batch(job_names[start : start + BATCH_SIZE], group_name)
+        return canceled
+
+    def _cancel_unstarted_batch(self, job_names: Sequence[str], group_name: str) -> int:
+        # Only one can take a job out of its registry: this, or a worker. If this process dies right after, maintenance
+        # queues the jobs again.
+        with self.connection.pipeline() as pipeline:
+            for name in job_names:
+                pipeline.zrem(self.queued_job_registry.key, name)
+                pipeline.zrem(self.scheduled_job_registry.key, name)
+            removed = pipeline.execute()
+        jobs = JobModel.get_many(job_names, connection=self.connection)
+        taken = [job for i, job in enumerate(jobs) if job is not None and (removed[i * 2] or removed[i * 2 + 1])]
+        missing = [name for name, job in zip(job_names, jobs) if job is None]
+
+        def write(pipeline: PipelineType) -> Iterable[JobModel]:
+            for job in taken:
+                job.set_field("status", JobStatus.CANCELED, connection=pipeline)
+                self._remove_from_registries(job.name, connection=pipeline)
+                self.canceled_job_registry.add(pipeline, job.name, 0)
+            for name in missing:  # never enqueued because the broker failed, or deleted
+                groups.save_outcome(pipeline, group_name, name, JobStatus.CANCELED)
+            return taken
+
+        self._end_jobs(lambda _: {job.name: JobStatus.CANCELED for job in taken}, write)
+        groups.expire_done_groups(self.connection, [group_name])
+        return len(taken)
 
     def delete_jobs(self, job_names: Sequence[str], expire_job_model: bool = True) -> None:
         """Deletes the given jobs from the queue and all its registries in one transaction.
@@ -960,7 +1121,7 @@ class Queue:
             return
         job_models = JobModel.get_many(job_names, connection=self.connection) if expire_job_model else []
 
-        def write(pipeline: PipelineType) -> None:
+        def write(pipeline: PipelineType) -> Iterable[JobModel]:
             for job_name in job_names:
                 self._remove_from_registries(job_name, connection=pipeline)
                 self.failed_job_registry.delete(connection=pipeline, job_name=job_name)
@@ -970,6 +1131,7 @@ class Queue:
                 if job_model.job_info_ttl < 0:  # nothing to expire, but `_enqueue_after` relies on the record changing
                     job_model.set_field("job_info_ttl", job_model.job_info_ttl, connection=pipeline)
                 job_model.expire(ttl=job_model.job_info_ttl, connection=pipeline)
+            return [job_model for job_model in job_models if job_model is not None]
 
         if expire_job_model:
             self._end_jobs(lambda _: dict.fromkeys(job_names, JobStatus.CANCELED), write)
@@ -986,7 +1148,7 @@ class Queue:
     def _purge_batch(self, job_names: Sequence[str]) -> None:
         jobs = JobModel.get_many(job_names, connection=self.connection)
 
-        def write(pipeline: PipelineType) -> None:
+        def write(pipeline: PipelineType) -> Iterable[JobModel]:
             for job_name, job in zip(job_names, jobs):
                 self._remove_from_registries(job_name, connection=pipeline)
                 self.failed_job_registry.delete(connection=pipeline, job_name=job_name)
@@ -994,6 +1156,7 @@ class Queue:
                     job._delete_in(pipeline)
                 else:  # there may be a record that cannot be read
                     pipeline.delete(JobModel.key_for(job_name))
+            return [job for job in jobs if job is not None]
 
         self._end_jobs(lambda _: dict.fromkeys(job_names, JobStatus.CANCELED), write)
 
@@ -1024,6 +1187,8 @@ class Queue:
         self.failed_job_registry.delete(connection=pipe, job_name=job_model.name)
         self.deferred_job_registry.delete(connection=pipe, job_name=job_model.name)
         pipe.delete(JobModel.waiting_on_key(job_model.name))
+        if job_model.group is not None:
+            groups.remove_outcome(pipe, job_model.group, job_model.name)
 
         if self._is_async:
             self.scheduled_job_registry.delete(connection=pipe, job_name=job_model.name)
@@ -1038,14 +1203,18 @@ class Queue:
 
         return job_model
 
-    def _add_to_queue(self, job_name: str, pipeline: PipelineType, at_front: bool) -> None:
-        score = current_timestamp()
+    def _next_score(self, at_front: bool) -> int:
+        """Returns the score that puts a job at the end of the queue, or at the front."""
         if at_front:
             first = cast(
                 list[tuple[bytes, float]],
                 self.connection.zrange(self.queued_job_registry.key, 0, 0, withscores=True),
             )
             if first:
-                score = int(first[0][1]) - 1
+                return int(first[0][1]) - 1
+        return current_timestamp()
+
+    def _add_to_queue(self, job_name: str, pipeline: PipelineType, at_front: bool) -> None:
+        score = self._next_score(at_front)
         self.queued_job_registry.add(connection=pipeline, score=score, job_name=job_name)
         self.unstarted_job_registry.add(connection=pipeline, score=0, job_name=job_name)

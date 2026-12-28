@@ -110,6 +110,8 @@ One `Task` model (`scheduler/models/task.py`) with a `task_type` discriminator (
 - **Queue** (`scheduler/helpers/queues/`): one interface over Redis, Valkey and FakeRedis.
   `create_and_enqueue_job()` is the central entry point; `getters.py` builds connections and implements
   the fail-fast probing used by admin views (`FAIL_FAST_QUEUE_PROBING`).
+- **`JobGroup`** (`scheduler/helpers/groups.py`): jobs enqueued together. Progress comes from a hash with each job's outcome, written
+  along with the job's final status by `Queue._end_jobs` and removed when the job is enqueued again.
 - **Worker commands** (`scheduler/worker/commands/`): JSON messages over a per-worker pub/sub channel,
   self-registering by `command_name` via `__init_subclass__` — a command class only exists once its module
   is imported, so new commands must be exported from `commands/__init__.py`.

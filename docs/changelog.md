@@ -8,6 +8,8 @@
 - [Retries](usage.md#retrying-failed-jobs) for failed jobs and tasks
 - [Run jobs in sequence](usage.md#running-jobs-in-sequence) with `chain` and `depends_on`. Upgrade every worker before using it:
   older ones leave the later jobs waiting
+- [Enqueue many jobs](usage.md#enqueueing-many-jobs) in few round trips with `enqueue_many` and `delay_many`
+- [Groups](usage.md#groups) track jobs enqueued together: progress, results, waiting and canceling
 - `wait_for_result` waits for a job and returns its return value
 
 ### 🐛 Bug Fixes

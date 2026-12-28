@@ -1,9 +1,10 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from functools import wraps
 from typing import TYPE_CHECKING, Any, TypeVar, Union
 
 from scheduler.helpers.callback import Callback
 from scheduler.helpers.retry import Retry
+from scheduler.helpers.sequences import step
 from scheduler.types import ConnectionType
 
 if TYPE_CHECKING:
@@ -32,7 +33,7 @@ class job:
         retry: Retry | None = None,
     ):
         """A decorator that adds a ``delay`` method to the decorated function, which in turn creates a RQ job when
-        called. Accepts a required ``queue`` argument that can be either a ``Queue`` instance or a string
+        called, and a ``delay_many`` method creating one for each list of arguments. Accepts a required ``queue`` argument that can be either a ``Queue`` instance or a string
         denoting the queue name.  For example::
 
 
@@ -77,33 +78,44 @@ class job:
     def __call__(self, f: _F) -> _F:
         @wraps(f)
         def delay(*args: Any, **kwargs: Any) -> "JobModel":
-            from scheduler.helpers.queues import Queue, get_queue
-
-            queue = get_queue(self.queue) if isinstance(self.queue, str) else self.queue
-            if self.connection is not None:
-                queue = Queue(connection=self.connection, name=queue.name, is_async=queue.is_async)
-
             job_name = kwargs.pop("job_name", None)
             at_front = kwargs.pop("at_front", self.at_front)
-
-            return queue.create_and_enqueue_job(
-                f,
-                args=args,
-                kwargs=kwargs,
-                timeout=self.timeout,
-                result_ttl=self.result_ttl,
-                job_info_ttl=self.job_info_ttl,
-                name=job_name,
-                at_front=at_front,
-                meta=self.meta,
-                description=self.description,
-                on_failure=self.on_failure,
-                on_success=self.on_success,
-                on_stopped=self.on_stopped,
-                retry=self.retry,
-                when=None,
+            return self._get_queue().create_and_enqueue_job(
+                f, args=args, kwargs=kwargs, name=job_name, **{**self._job_options(), "at_front": at_front}
             )
+
+        def delay_many(args_list: Iterable[Sequence[Any]]) -> list["JobModel"]:
+            """Enqueues a job for each list of positional arguments, in few round trips."""
+            steps = []
+            for args in args_list:
+                if not isinstance(args, (tuple, list)):
+                    raise TypeError(f"Expected a tuple or list of arguments for each job, but received {args!r}")
+                steps.append(step(f, *args))
+            return self._get_queue().enqueue_many(steps, **self._job_options())
 
         JOB_METHODS_LIST.append(f"{f.__module__}.{f.__name__}")
         f.delay = delay  # type: ignore[attr-defined]
+        f.delay_many = delay_many  # type: ignore[attr-defined]
         return f
+
+    def _get_queue(self) -> "Queue":
+        from scheduler.helpers.queues import Queue, get_queue
+
+        queue = get_queue(self.queue) if isinstance(self.queue, str) else self.queue
+        if self.connection is not None:
+            queue = Queue(connection=self.connection, name=queue.name, is_async=queue.is_async)
+        return queue
+
+    def _job_options(self) -> dict[str, Any]:
+        return {
+            "timeout": self.timeout,
+            "result_ttl": self.result_ttl,
+            "job_info_ttl": self.job_info_ttl,
+            "at_front": self.at_front,
+            "meta": self.meta,
+            "description": self.description,
+            "on_failure": self.on_failure,
+            "on_success": self.on_success,
+            "on_stopped": self.on_stopped,
+            "retry": self.retry,
+        }

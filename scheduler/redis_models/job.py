@@ -82,6 +82,7 @@ class JobModel(HashModel):
     callable_returned: bool = False  # the job's work is done, so it must not be retried whatever fails afterwards
     depends_on: list[str] | None = None  # names of the jobs it was created to start after
     allow_failure: bool = False  # whether it starts once they are done even if they have not succeeded
+    group: str | None = None  # name of the `JobGroup` it belongs to
     status: JobStatus
     created_at: datetime
     meta: dict[str, str]
@@ -386,13 +387,15 @@ class JobModel(HashModel):
         return model
 
 
-def generate_job_name(queue_name: str, task_id: int | None = None) -> str:
+def generate_job_name(queue_name: str, task_id: int | None = None, reserve: int = 0) -> str:
     """Returns a unique job name, starting with the queue's name and the time.
+
+    :param reserve: Number of characters that the caller is going to append
 
     The time comes before the random part because jobs queued in the same second run in the order of their names.
     """
     suffix = f":{task_id or ''}:{utils.utcnow().strftime('%Y%m%d%H%M%S%f')}:{secrets.token_hex(4)}"
-    return queue_name[: MAX_JOB_NAME_LENGTH - len(suffix)] + suffix
+    return queue_name[: MAX_JOB_NAME_LENGTH - len(suffix) - reserve] + suffix
 
 
 def _get_call_string(

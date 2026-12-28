@@ -147,6 +147,52 @@ What happens to a waiting job if an earlier one doesn't succeed:
 - On a queue with `ASYNC=False`, each job runs as soon as the ones before it are done.
 - Upgrade every worker before using this. Older ones don't start the waiting jobs.
 
+### Enqueueing many jobs
+
+```python
+from scheduler import step
+from scheduler.helpers.queues import get_queue
+
+jobs = resize.delay_many([(1,), (2,), (3,)])  # one job per tuple of arguments
+jobs = get_queue("default").enqueue_many([step(resize, 1), step(resize, 2, size="large")], timeout=60)
+```
+
+This takes a few round trips to the broker, however many jobs there are, and they are queued in the order given. `delay_many` uses the
+options of the `@job` decorator. `enqueue_many` takes the options of `create_and_enqueue_job`, for all the jobs, except `name`, `when`,
+`depends_on` and `allow_failure`.
+
+If an argument can't be pickled, nothing is enqueued. Jobs are saved 1,000 at a time, so if the broker fails partway, the earlier ones
+stay enqueued.
+
+### Groups
+
+A group tracks jobs that were enqueued together:
+
+```python
+from scheduler import JobGroup, step
+
+group = queue.enqueue_group([step(resize, i) for i in range(100)], name="resize-2026-12-28", result_ttl=3600)
+group.progress()  # GroupProgress(total=100, finished=40, failed=2, canceled=0)
+group.wait(timeout=60)  # raises JobWaitTimeoutError if the jobs aren't all done in time
+group.results()  # in the order given
+group.cancel()  # cancels the jobs that haven't started
+
+JobGroup.get("resize-2026-12-28", queue="default")  # None if there is no such group
+```
+
+`name` is optional, and must not be in use. The other options are those of `enqueue_many`.
+
+- `progress()` counts stopped and deleted jobs as canceled, and leaves out failed jobs that will be retried. Requeueing a job makes it
+  unfinished again.
+- `wait()` returns once every job is done, even if some failed. Like `wait_for_result`, avoid calling it inside a job.
+- `results()` has `job_name`, `status` (`None` if the job isn't done), `return_value` and `exc_string` for each job. Results expire
+  after `result_ttl` (10 minutes by default), and `expired` is set for those that have. Set a `result_ttl` long enough for the whole
+  group to finish.
+- To run a job after the group, pass the group as [`depends_on`](#running-jobs-in-sequence). With `allow_failure=True`, it runs once
+  all jobs are done, whatever the outcome.
+- A group is kept for 30 days after the latest job was done, or 24 hours once all are.
+- Upgrade every worker before using groups. Older ones don't record that a job is done.
+
 ### Reading a job's result without waiting
 
 ```python
