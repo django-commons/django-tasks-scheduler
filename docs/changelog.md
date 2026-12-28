@@ -10,6 +10,7 @@
 - Job return values keep their type, such as `True` and `"5"` #444
 - Show the cancel button on a running job's page #445
 - Show each queue's host, port and DB on the queues page #446
+- `scheduler_stats` shows failed and scheduled jobs #447
 
 ## v4.5.1 🌈
 

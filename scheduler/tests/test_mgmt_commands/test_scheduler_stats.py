@@ -1,5 +1,6 @@
 import json
 import sys
+import time
 from io import StringIO
 
 import yaml
@@ -73,13 +74,26 @@ class SchedulerStatsTest(TestCase):
             """
 Django-Scheduler CLI Dashboard
 
---------------------------------------------------------------------------------
-| Name             |    Queued |    Active |  Finished |  Canceled |   Workers |
---------------------------------------------------------------------------------
-| default          |         0 |         0 |         0 |         0 |         0 |
---------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------------
+| Name             | Scheduled |    Queued |    Active |  Finished |    Failed |  Canceled |   Workers |
+--------------------------------------------------------------------------------------------------------
+| default          |         0 |         0 |         0 |         0 |         0 |         0 |         0 |
+--------------------------------------------------------------------------------------------------------
 """,
         )
+
+    def test_scheduler_stats__plain_text_output_counts_failed_and_scheduled_jobs(self):
+        """#447"""
+        queue = get_queue("default")
+        for i in range(3):
+            queue.scheduled_job_registry.add(queue.connection, f"scheduled-{i}", time.time() + 100)
+        queue.failed_job_registry.add(queue.connection, "failed", time.time() + 100)
+        sys.stdout = StringIO()
+        # act
+        call_command("scheduler_stats", "--no-color")
+        # assert
+        row = next(line for line in sys.stdout.getvalue().splitlines() if line.startswith("| default"))
+        self.assertEqual(["default", "3", "0", "0", "0", "1", "0", "0"], [c.strip() for c in row.strip("|").split("|")])
 
     def test_scheduler_stats__bad_args(self):
         # arrange

@@ -11,7 +11,15 @@ ANSI_LIGHT_GREEN = "\033[1;32m"
 ANSI_LIGHT_WHITE = "\033[1;37m"
 ANSI_RESET = "\033[0m"
 
-KEYS = ("queued_jobs", "started_jobs", "finished_jobs", "canceled_jobs", "workers")
+COLUMNS = {
+    "scheduled_jobs": "Scheduled",
+    "queued_jobs": "Queued",
+    "started_jobs": "Active",
+    "finished_jobs": "Finished",
+    "failed_jobs": "Failed",
+    "canceled_jobs": "Canceled",
+    "workers": "Workers",
+}
 
 
 class Command(BaseCommand):
@@ -21,7 +29,7 @@ class Command(BaseCommand):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.table_width = 80
+        self.table_width = 20 + 12 * len(COLUMNS)
         self.interval = None
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -64,16 +72,16 @@ class Command(BaseCommand):
         click.echo("Django-Scheduler CLI Dashboard")
         click.echo()
         self._print_separator()
-        click.echo(f"| {'Name':<16} |    Queued |    Active |  Finished |  Canceled |   Workers |")
+        click.echo(f"| {'Name':<16} | {' | '.join(f'{title:>9}' for title in COLUMNS.values())} |")
         self._print_separator()
         for ind, queue in enumerate(statistics["queues"]):
-            vals = [queue[k] for k in KEYS]
+            vals = [queue[k] for k in COLUMNS]
             # Deal with colors
             if not with_color:
-                colors = ["" for _ in KEYS]
+                colors = ["" for _ in COLUMNS]
             if prev_stats and len(prev_stats["queues"]) > ind:
                 prev = prev_stats["queues"][ind]
-                prev_vals = tuple(prev[k] for k in KEYS)
+                prev_vals = tuple(prev[k] for k in COLUMNS)
                 colors = [
                     ANSI_LIGHT_GREEN if vals[i] != prev_vals[i] else ANSI_LIGHT_WHITE for i in range(len(prev_vals))
                 ]
