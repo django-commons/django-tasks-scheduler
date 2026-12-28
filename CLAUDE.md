@@ -62,6 +62,7 @@ against Django 5.2, 6.0 and 6.1.
 
 Version lives in `pyproject.toml` and is what release-drafter tags; `publish.yml` builds from pyproject on
 a published release. `docs/changelog.md` is maintained by hand — add user-visible changes under `Unreleased`.
+Keep changelog entries succinct: one short line per change.
 
 ### Specs
 

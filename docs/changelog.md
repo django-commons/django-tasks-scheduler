@@ -4,10 +4,8 @@
 
 ### 🐛 Bug Fixes
 
-- With `USE_TZ=False`, jobs scheduled for a winter time in a timezone with daylight saving no longer run an hour early.
-  They now run at the time that was asked for, an hour later than before #441
-- Editing a scheduled task, for example its schedule, queue or timeout, now replaces its pending job, and disabling it
-  removes the job. The old job used to run first #442
+- Fix naive scheduled times running an hour early in winter #441
+- Editing or disabling a task now updates its pending job #442
 
 ## v4.5.1 🌈
 
