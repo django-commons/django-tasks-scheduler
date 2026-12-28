@@ -35,7 +35,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install dependencies
-        run: uv sync --extra yaml
+        run: uv sync --extra yaml --extra sentry
 
       - name: ruff check
         run: uv run --no-sync ruff check --output-format=github

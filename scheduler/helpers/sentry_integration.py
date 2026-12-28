@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
+from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 import sentry_sdk
@@ -27,6 +28,9 @@ if TYPE_CHECKING:
 # SDK 3 replaced transactions with streamed spans, and removed `sentry_sdk.tracing`.
 SENTRY_SDK_MAJOR = int(VERSION.split(".")[0])
 
+# The SDK, untyped: for calls that exist in, or have the signature of, only one of the supported major versions.
+_versioned_sdk: Any = sentry_sdk
+
 
 class SentryIntegration(Integration):
     identifier = "rq"
@@ -41,7 +45,7 @@ class SentryIntegration(Integration):
 
         @ensure_integration_enabled(SentryIntegration, old_perform_job)
         def sentry_patched_perform_job(self: Any, job: JobModel, queue: Queue) -> bool:
-            with sentry_sdk.new_scope() as scope:
+            with _versioned_sdk.new_scope() as scope:
                 scope.clear_breadcrumbs()
                 scope.add_event_processor(_make_event_processor(job))
 
@@ -106,7 +110,7 @@ def _trace_job_as_span(job: JobModel, queue: Queue, headers: dict[str, Any]) -> 
     from sentry_sdk.traces import SegmentNameSource
 
     sentry_sdk.continue_trace(headers)
-    sentry_sdk.get_current_scope().set_custom_sampling_context({"rq_job": job})
+    _versioned_sdk.get_current_scope().set_custom_sampling_context({"rq_job": job})
     with sentry_sdk.start_span(
         name=job.func_name,
         attributes={
@@ -115,7 +119,7 @@ def _trace_job_as_span(job: JobModel, queue: Queue, headers: dict[str, Any]) -> 
             "sentry.segment.name.source": SegmentNameSource.TASK,
             SPANDATA.MESSAGING_MESSAGE_ID: job.name,
             SPANDATA.MESSAGING_DESTINATION_NAME: queue.name,
-            SPANDATA.CODE_FUNCTION_NAME: job.func_name,
+            "code.function.name": job.func_name,
         },
         parent_span=None,
     ):
@@ -127,20 +131,20 @@ def _trace_job_as_transaction(job: JobModel, headers: dict[str, Any]) -> Iterato
     """Sentry SDK 2."""
     from sentry_sdk.tracing import TransactionSource
 
-    transaction = sentry_sdk.continue_trace(
+    transaction = _versioned_sdk.continue_trace(
         headers,
         op=OP.QUEUE_TASK_RQ,
         name=job.func_name,
         source=TransactionSource.TASK,
         origin=SentryIntegration.origin,
     )
-    with sentry_sdk.start_transaction(transaction, custom_sampling_context={"rq_job": job}):
+    with _versioned_sdk.start_transaction(transaction, custom_sampling_context={"rq_job": job}):
         yield
 
 
 def _ignore_logger(name: str) -> None:
     """Keep a logger's records out of events and breadcrumbs. SDK 3 gave `ignore_logger` another meaning."""
-    from sentry_sdk.integrations import logging as sentry_logging
+    sentry_logging: Any = import_module("sentry_sdk.integrations.logging")
 
     if SENTRY_SDK_MAJOR >= 3:
         sentry_logging.ignore_logger_for_events(name)
