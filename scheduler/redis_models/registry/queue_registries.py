@@ -37,6 +37,19 @@ class QueuedJobRegistry(JobNamesRegistry):
                 pipe.execute()
 
 
+class UnstartedJobRegistry(JobNamesRegistry):
+    """Not a state a job can be in: the names of queued jobs, kept until they finish or maintenance drops them.
+
+    Taking a job removes it from the queue before anything else records it, so if the worker is interrupted right then, this
+    is the only trace of it. The score is when maintenance first found the job missing, 0 if it has not.
+    """
+
+    _element_key_template: ClassVar[str] = ":registry:{}:unstarted_jobs"
+
+    def cleanup(self, connection: ConnectionType, timestamp: float | None = None) -> None:
+        """Entries do not expire, their scores are not expiry times."""
+
+
 class WorkerWakeupRegistry(JobNamesRegistry):
     """Not a registry of jobs: a worker blocks on this along with its queues, so adding an entry wakes it up."""
 

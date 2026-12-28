@@ -105,6 +105,9 @@ Default: `600` (10 minutes).
 ### SCHEDULER_CONFIG: `DEFAULT_MAINTENANCE_TASK_INTERVAL`
 
 The interval to run worker maintenance tasks in seconds.
+Maintenance also queues again any job whose worker was interrupted after taking it but before starting it. This takes
+two passes, so up to twice this interval.
+
 Default: `600` 10 minutes.
 
 ### SCHEDULER_CONFIG: `DEFAULT_JOB_MONITORING_INTERVAL`

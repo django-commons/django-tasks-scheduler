@@ -18,6 +18,7 @@
 - Stopping a job no longer signals processes outside the worker #453
 - The scheduler keeps running after a broker or database error #454
 - Workers take over scheduling from a crashed one in minutes, and stop faster #455
+- Jobs are no longer lost when a worker is interrupted just after taking them #456
 
 ## v4.5.1 🌈
 

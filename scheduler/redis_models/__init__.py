@@ -14,6 +14,7 @@ __all__ = [
     "ResultType",
     "ScheduledJobRegistry",
     "SchedulerLock",
+    "UnstartedJobRegistry",
     "WorkerModel",
     "WorkerWakeupRegistry",
     "as_str",
@@ -30,6 +31,7 @@ from .registry.queue_registries import (
     FinishedJobRegistry,
     QueuedJobRegistry,
     ScheduledJobRegistry,
+    UnstartedJobRegistry,
     WorkerWakeupRegistry,
 )
 from .result import Result, ResultType

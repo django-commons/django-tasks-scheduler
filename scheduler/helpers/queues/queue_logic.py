@@ -22,11 +22,15 @@ from scheduler.redis_models import (
     ResultType,
     ScheduledJobRegistry,
     SchedulerLock,
+    UnstartedJobRegistry,
     WorkerWakeupRegistry,
     as_str,
 )
 from scheduler.settings import SCHEDULER_CONFIG, logger
 from scheduler.types import ConnectionType, FunctionReferenceType, PipelineType, Self
+
+# Seconds a queued job may be missing from the queue without having started, before it counts as lost.
+LOST_JOB_GRACE_PERIOD = 60
 
 
 class InvalidJobOperation(Exception):
@@ -111,6 +115,7 @@ class Queue:
         self.finished_job_registry = FinishedJobRegistry(name=self.name)
         self.scheduled_job_registry = ScheduledJobRegistry(name=self.name)
         self.canceled_job_registry = CanceledJobRegistry(name=self.name)
+        self.unstarted_job_registry = UnstartedJobRegistry(name=self.name)
 
     def __len__(self) -> int:
         return self.count
@@ -165,6 +170,46 @@ class Queue:
 
         for registry in self.REGISTRIES.values():
             getattr(self, registry).cleanup(connection=self.connection, timestamp=before_score)
+        self._requeue_lost_jobs()
+
+    def _requeue_lost_jobs(self) -> None:
+        """Queues again the jobs whose worker was interrupted between taking them from the queue and starting them.
+
+        Such a job is still marked as queued, but is in no registry. So is, for a moment, a job that a worker is about to
+        start: a job only counts as lost if it was already missing `LOST_JOB_GRACE_PERIOD` seconds ago.
+        """
+        tracked = self.unstarted_job_registry.all_with_timestamps(self.connection)
+        if not tracked:
+            return
+        with self.connection.pipeline() as pipeline:
+            for job_name, _ in tracked:
+                pipeline.hget(JobModel.key_for(job_name), "status")
+                self.queued_job_registry.exists(pipeline, job_name)
+                self.active_job_registry.exists(pipeline, job_name)
+            replies = pipeline.execute()
+
+        now = current_timestamp()
+        settled, lost = [], []
+        with self.connection.pipeline() as pipeline:
+            for i, (job_name, missing_since) in enumerate(tracked):
+                status, queued_rank, active_rank = replies[i * 3 : i * 3 + 3]
+                if status is None or as_str(status) != JobStatus.QUEUED.value:  # gone, started or canceled
+                    settled.append(job_name)
+                elif queued_rank is not None or active_rank is not None:
+                    continue
+                elif missing_since == 0:
+                    self.unstarted_job_registry.add(pipeline, job_name, now, update_existing_only=True)
+                elif now - missing_since >= LOST_JOB_GRACE_PERIOD:
+                    lost.append(job_name)
+            self.unstarted_job_registry.delete_many(pipeline, settled)
+            pipeline.execute()
+
+        for job in JobModel.get_many(lost, connection=self.connection):
+            if job is not None:
+                logger.warning(
+                    f"Queue cleanup: job {job.name} was taken from the queue but never started, queueing it again"
+                )
+                self.enqueue_job(job, at_front=job.at_front)
 
     def run_failure_callback(self, job: JobModel, *args: Any) -> None:
         """Runs the failure callback of a job that did not get to do so itself, logging an error it raises.
@@ -345,6 +390,7 @@ class Queue:
                 exc_string=exc_string,
                 pipeline=pipeline,
             )
+            self.unstarted_job_registry.delete(pipeline, job.name)
             pipeline.execute()
 
     def run_sync(self, job: JobModel) -> JobModel:
@@ -497,6 +543,7 @@ class Queue:
                 score = current_timestamp()
             self.scheduled_job_registry.delete(connection=pipe, job_name=job_model.name)
             self.queued_job_registry.add(connection=pipe, score=score, job_name=job_model.name)
+            self.unstarted_job_registry.add(connection=pipe, score=0, job_name=job_model.name)
             pipe.execute()
             logger.debug(f"Pushed job {job_model.name} into {self.name} queued-jobs registry")
         else:  # sync mode
