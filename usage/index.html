@@ -1,0 +1,1552 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Documentation for django-tasks-scheduler django library">
+      
+      
+        <meta name="author" content="Daniel Moran">
+      
+      
+      
+        <link rel="prev" href="../configuration/">
+      
+      
+        <link rel="next" href="../commands/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Usage - django-tasks-scheduler</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+  
+
+
+  
+  
+
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-GJBJBKXT19"),document.addEventListener("DOMContentLoaded",function(){document.forms.search&&document.forms.search.query.addEventListener("blur",function(){this.value&&e("event","search",{search_term:this.value})});document$.subscribe(function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)}),t.hidden=!1}),location$.subscribe(function(t){e("config","G-GJBJBKXT19",{page_path:t.pathname})})});var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-GJBJBKXT19",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+  
+    <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
+  
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#usage" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="django-tasks-scheduler" class="md-header__button md-logo" aria-label="django-tasks-scheduler" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            django-tasks-scheduler
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Usage
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Share" aria-label="Share" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/django-commons/django-tasks-scheduler" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    django-commons/django-tasks-scheduler
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="django-tasks-scheduler" class="md-nav__button md-logo" aria-label="django-tasks-scheduler" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    django-tasks-scheduler
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/django-commons/django-tasks-scheduler" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    django-commons/django-tasks-scheduler
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrate_to_v3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migrate v2 to v3
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Usage
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Usage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#enqueue-jobs-from-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enqueue jobs from code
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Enqueue jobs from code">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#retrying-failed-jobs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Retrying failed jobs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#waiting-for-a-jobs-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Waiting for a job's result
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#running-jobs-in-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running jobs in sequence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#enqueueing-many-jobs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enqueueing many jobs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#groups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Groups
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reading-a-jobs-result-without-waiting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading a job's result without waiting
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#default-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default values
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#managing-tasks-through-the-django-admin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Managing tasks through the Django Admin
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Managing tasks through the Django Admin">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#viewing-list-of-scheduled-tasks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Viewing list of scheduled tasks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#viewing-details-of-a-scheduled-task" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Viewing details of a scheduled task
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scheduling-a-task-through-django-admin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scheduling a task Through django-admin
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#viewing-queue-statistics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Viewing queue statistics
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#viewing-queue-specific-registry-jobs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Viewing queue specific registry jobs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#viewing-workers-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Viewing workers list
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#viewing-worker-details" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Viewing worker details
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#enqueue-jobs-using-the-command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enqueue jobs using the command line
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#running-a-worker-to-process-queued-jobs-in-the-background" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running a worker to process queued jobs in the background
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Running a worker to process queued jobs in the background">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#running-several-workers-with-one-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running several workers with one command
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#running-multiple-workers-as-unixlinux-services-using-systemd" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running multiple workers as unix/linux services using systemd
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Management commands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prometheus metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Change log
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#enqueue-jobs-from-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enqueue jobs from code
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Enqueue jobs from code">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#retrying-failed-jobs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Retrying failed jobs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#waiting-for-a-jobs-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Waiting for a job's result
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#running-jobs-in-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running jobs in sequence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#enqueueing-many-jobs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enqueueing many jobs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#groups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Groups
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reading-a-jobs-result-without-waiting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading a job's result without waiting
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#default-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default values
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#managing-tasks-through-the-django-admin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Managing tasks through the Django Admin
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Managing tasks through the Django Admin">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#viewing-list-of-scheduled-tasks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Viewing list of scheduled tasks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#viewing-details-of-a-scheduled-task" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Viewing details of a scheduled task
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scheduling-a-task-through-django-admin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scheduling a task Through django-admin
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#viewing-queue-statistics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Viewing queue statistics
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#viewing-queue-specific-registry-jobs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Viewing queue specific registry jobs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#viewing-workers-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Viewing workers list
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#viewing-worker-details" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Viewing worker details
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#enqueue-jobs-using-the-command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Enqueue jobs using the command line
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#running-a-worker-to-process-queued-jobs-in-the-background" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running a worker to process queued jobs in the background
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Running a worker to process queued jobs in the background">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#running-several-workers-with-one-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running several workers with one command
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#running-multiple-workers-as-unixlinux-services-using-systemd" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running multiple workers as unix/linux services using systemd
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/django-commons/django-tasks-scheduler/edit/master/docs/usage.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+    
+      
+    
+    <a href="https://github.com/django-commons/django-tasks-scheduler/raw/master/docs/usage.md" title="View source of this page" class="md-content__button md-icon">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 18c.56 0 1 .44 1 1s-.44 1-1 1-1-.44-1-1 .44-1 1-1m0-3c-2.73 0-5.06 1.66-6 4 .94 2.34 3.27 4 6 4s5.06-1.66 6-4c-.94-2.34-3.27-4-6-4m0 6.5a2.5 2.5 0 0 1-2.5-2.5 2.5 2.5 0 0 1 2.5-2.5 2.5 2.5 0 0 1 2.5 2.5 2.5 2.5 0 0 1-2.5 2.5M9.27 20H6V4h7v5h5v4.07c.7.08 1.36.25 2 .49V8l-6-6H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h4.5a8.2 8.2 0 0 1-1.23-2"/></svg>
+    </a>
+  
+
+
+<h1 id="usage">Usage<a class="headerlink" href="#usage" title="Permanent link">&para;</a></h1>
+<h2 id="enqueue-jobs-from-code">Enqueue jobs from code<a class="headerlink" href="#enqueue-jobs-from-code" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler</span><span class="w"> </span><span class="kn">import</span> <span class="n">job</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nd">@job</span><span class="p">()</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">long_running_func</span><span class="p">():</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="k">pass</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="n">long_running_func</span><span class="o">.</span><span class="n">delay</span><span class="p">()</span>  <span class="c1"># Enqueue function in "default" queue</span>
+</code></pre></div>
+<p>Specifying the queue where the job should be queued:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nd">@job</span><span class="p">(</span><span class="s2">"high"</span><span class="p">)</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="k">def</span><span class="w"> </span><span class="nf">long_running_func</span><span class="p">():</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="k">pass</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">long_running_func</span><span class="o">.</span><span class="n">delay</span><span class="p">()</span>  <span class="c1"># Enqueue function in "high" queue</span>
+</code></pre></div>
+<p>You can pass in any arguments that RQ's job decorator accepts:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler</span><span class="w"> </span><span class="kn">import</span> <span class="n">job</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="nd">@job</span><span class="p">(</span><span class="s2">"default"</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">3600</span><span class="p">)</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">long_running_func</span><span class="p">():</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="k">pass</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="n">long_running_func</span><span class="o">.</span><span class="n">delay</span><span class="p">()</span>  <span class="c1"># Enqueue function with a timeout of 3600 seconds.</span>
+</code></pre></div>
+<p>The job is enqueued through the connection configured for the queue. Pass <code>connection</code> to use another one:
+<code>@job("default", connection=my_connection)</code>.</p>
+<h3 id="retrying-failed-jobs">Retrying failed jobs<a class="headerlink" href="#retrying-failed-jobs" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler</span><span class="w"> </span><span class="kn">import</span> <span class="n">Retry</span><span class="p">,</span> <span class="n">job</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="nd">@job</span><span class="p">(</span><span class="s2">"default"</span><span class="p">,</span> <span class="n">retry</span><span class="o">=</span><span class="n">Retry</span><span class="p">(</span><span class="nb">max</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">intervals</span><span class="o">=</span><span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">300</span><span class="p">]))</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">call_api</span><span class="p">():</span> <span class="o">...</span>
+</code></pre></div>
+<p><code>max</code> is the number of attempts after the first. <code>intervals</code> is how many seconds to wait before each of them: one number for all,
+or a list whose last value repeats if it is shorter than <code>max</code>. Without it, jobs are retried right away.
+<code>queue.create_and_enqueue_job</code> accepts <code>retry</code> too, and scheduled tasks have <a href="#optional-fields">their own fields</a> for it.</p>
+<p>A job is retried if it raises an exception, times out, or if its process or worker dies. It is not retried if it was stopped,
+canceled or deleted, or if its function had already returned.</p>
+<ul>
+<li>The failure callback runs once, after the last attempt. The job's page shows the error of each attempt (up to 10).</li>
+<li>To make a delayed retry, a worker with a scheduler must be running. It may be late by up to <code>SCHEDULER_INTERVAL</code> seconds. A worker
+  with <code>--burst</code> can exit while retries are still waiting.</li>
+<li>Queues with <code>ASYNC=False</code> retry right away, whatever the intervals.</li>
+<li>Requeueing a job by hand gives it all its retries again.</li>
+<li>When upgrading, upgrade your workers first: older ones do not retry.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>A job may be retried after doing part of its work, so make sure it is safe to run it twice. In rare cases, such as a worker that
+loses its connection to the broker, two attempts can even overlap.</p>
+</div>
+<h3 id="waiting-for-a-jobs-result">Waiting for a job's result<a class="headerlink" href="#waiting-for-a-jobs-result" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler</span><span class="w"> </span><span class="kn">import</span> <span class="n">wait_for_result</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">job</span> <span class="o">=</span> <span class="n">long_running_func</span><span class="o">.</span><span class="n">delay</span><span class="p">()</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">value</span> <span class="o">=</span> <span class="n">wait_for_result</span><span class="p">(</span><span class="n">job</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>  <span class="c1"># seconds, or None to wait for as long as it takes</span>
+</code></pre></div>
+<p>It returns the job's return value, or raises one of these exceptions from <code>scheduler.helpers.results</code>, which share the base
+class <code>JobResultError</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Exception</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>JobFailedError</code></td>
+<td>The job failed. <code>exc_string</code> has the traceback</td>
+</tr>
+<tr>
+<td><code>JobCanceledError</code></td>
+<td>The job was canceled or stopped</td>
+</tr>
+<tr>
+<td><code>JobWaitTimeoutError</code></td>
+<td>The job was not done in time. It is left running</td>
+</tr>
+<tr>
+<td><code>JobNotFoundError</code></td>
+<td>The job or its result no longer exists</td>
+</tr>
+</tbody>
+</table>
+<p>A job with <code>result_ttl=0</code> raises a <code>ValueError</code>, since its result is not kept. If the job was enqueued with <code>connection</code>, pass
+the same <code>connection</code> here.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<ul>
+<li>Avoid waiting inside a job. If all workers are waiting, none is left to run the jobs they wait for.</li>
+<li>Inside <code>transaction.atomic()</code>, the job can't see what you haven't committed yet.</li>
+</ul>
+</div>
+<h3 id="running-jobs-in-sequence">Running jobs in sequence<a class="headerlink" href="#running-jobs-in-sequence" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler</span><span class="w"> </span><span class="kn">import</span> <span class="n">chain</span><span class="p">,</span> <span class="n">step</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">jobs</span> <span class="o">=</span> <span class="n">chain</span><span class="p">(</span><span class="n">step</span><span class="p">(</span><span class="n">load_data</span><span class="p">),</span> <span class="n">step</span><span class="p">(</span><span class="n">clean_data</span><span class="p">,</span> <span class="s2">"eu"</span><span class="p">),</span> <span class="n">step</span><span class="p">(</span><span class="n">send_report</span><span class="p">,</span> <span class="n">to</span><span class="o">=</span><span class="s2">"ops"</span><span class="p">),</span> <span class="n">queue</span><span class="o">=</span><span class="s2">"default"</span><span class="p">)</span>
+</code></pre></div>
+<p>Each job starts once the one before has succeeded. Other keyword arguments, such as <code>timeout</code> or <code>retry</code>, apply to every job and are the
+same as for <code>queue.create_and_enqueue_job</code>.</p>
+<p>For anything more than a simple chain, use <code>depends_on</code>, with a job or a list of jobs that have to succeed first:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler.helpers.queues</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_queue</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">queue</span> <span class="o">=</span> <span class="n">get_queue</span><span class="p">(</span><span class="s2">"default"</span><span class="p">)</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">load</span> <span class="o">=</span> <span class="n">load_data</span><span class="o">.</span><span class="n">delay</span><span class="p">()</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="n">clean</span> <span class="o">=</span> <span class="n">queue</span><span class="o">.</span><span class="n">create_and_enqueue_job</span><span class="p">(</span><span class="n">clean_data</span><span class="p">,</span> <span class="n">depends_on</span><span class="o">=</span><span class="n">load</span><span class="p">)</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="n">queue</span><span class="o">.</span><span class="n">create_and_enqueue_job</span><span class="p">(</span><span class="n">notify</span><span class="p">,</span> <span class="n">depends_on</span><span class="o">=</span><span class="p">[</span><span class="n">load</span><span class="p">,</span> <span class="n">clean</span><span class="p">],</span> <span class="n">allow_failure</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</code></pre></div>
+<p>With <code>allow_failure=True</code>, the job starts once the others are done, even if they failed. Until then a job is <code>deferred</code>: it is listed
+under "Deferred Jobs" on the queues page, and its page links to the jobs it waits for.</p>
+<p>What happens to a waiting job if an earlier one doesn't succeed:</p>
+<table>
+<thead>
+<tr>
+<th>The earlier job</th>
+<th>Waiting job</th>
+<th>With <code>allow_failure=True</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fails with <a href="#retrying-failed-jobs">retries</a> left</td>
+<td>Keeps waiting</td>
+<td>Keeps waiting</td>
+</tr>
+<tr>
+<td>Fails for good, or is stopped</td>
+<td>Keeps waiting, and starts if it is requeued and succeeds</td>
+<td>Starts</td>
+</tr>
+<tr>
+<td>Is canceled before it ran</td>
+<td>Is canceled, and so are the jobs waiting for it</td>
+<td>Starts</td>
+</tr>
+<tr>
+<td>Is deleted, or its queue is emptied</td>
+<td>Is canceled, and so are the jobs waiting for it</td>
+<td>Starts</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Results are not passed on. A job can read them, using the names in <code>depends_on</code>:
+  <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler.redis_models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Result</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler.worker</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_current_job</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">clean_data</span><span class="p">(</span><span class="n">region</span><span class="p">):</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="n">load_name</span> <span class="o">=</span> <span class="n">get_current_job</span><span class="p">()</span><span class="o">.</span><span class="n">depends_on</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    <span class="n">loaded</span> <span class="o">=</span> <span class="n">Result</span><span class="o">.</span><span class="n">fetch_latest</span><span class="p">(</span><span class="n">get_queue</span><span class="p">(</span><span class="s2">"default"</span><span class="p">)</span><span class="o">.</span><span class="n">connection</span><span class="p">,</span> <span class="n">load_name</span><span class="p">)</span><span class="o">.</span><span class="n">return_value</span>
+</code></pre></div>
+  The earlier job's <code>result_ttl</code> (10 minutes by default) has to outlast the wait.</li>
+<li>The jobs can be on different queues, as long as these use the same broker.</li>
+<li><code>depends_on</code> can't be combined with <code>when</code>. It raises <code>NoSuchJobError</code> for a job that no longer exists, including a finished one whose
+  <code>result_ttl</code> has passed, and <code>InvalidJobOperation</code> for one that was canceled.</li>
+<li>On a queue with <code>ASYNC=False</code>, each job runs as soon as the ones before it are done.</li>
+<li>Upgrade every worker before using this. Older ones don't start the waiting jobs.</li>
+</ul>
+<h3 id="enqueueing-many-jobs">Enqueueing many jobs<a class="headerlink" href="#enqueueing-many-jobs" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler</span><span class="w"> </span><span class="kn">import</span> <span class="n">step</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler.helpers.queues</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_queue</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">jobs</span> <span class="o">=</span> <span class="n">resize</span><span class="o">.</span><span class="n">delay_many</span><span class="p">([(</span><span class="mi">1</span><span class="p">,),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,),</span> <span class="p">(</span><span class="mi">3</span><span class="p">,)])</span>  <span class="c1"># one job per tuple of arguments</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="n">jobs</span> <span class="o">=</span> <span class="n">get_queue</span><span class="p">(</span><span class="s2">"default"</span><span class="p">)</span><span class="o">.</span><span class="n">enqueue_many</span><span class="p">([</span><span class="n">step</span><span class="p">(</span><span class="n">resize</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">step</span><span class="p">(</span><span class="n">resize</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="s2">"large"</span><span class="p">)],</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span>
+</code></pre></div>
+<p>This takes a few round trips to the broker, however many jobs there are, and they are queued in the order given. <code>delay_many</code> uses the
+options of the <code>@job</code> decorator. <code>enqueue_many</code> takes the options of <code>create_and_enqueue_job</code>, for all the jobs, except <code>name</code>, <code>when</code>,
+<code>depends_on</code> and <code>allow_failure</code>.</p>
+<p>If an argument can't be pickled, nothing is enqueued. Jobs are saved 1,000 at a time, so if the broker fails partway, the earlier ones
+stay enqueued.</p>
+<h3 id="groups">Groups<a class="headerlink" href="#groups" title="Permanent link">&para;</a></h3>
+<p>A group tracks jobs that were enqueued together:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler</span><span class="w"> </span><span class="kn">import</span> <span class="n">JobGroup</span><span class="p">,</span> <span class="n">step</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="n">group</span> <span class="o">=</span> <span class="n">queue</span><span class="o">.</span><span class="n">enqueue_group</span><span class="p">([</span><span class="n">step</span><span class="p">(</span><span class="n">resize</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">100</span><span class="p">)],</span> <span class="n">name</span><span class="o">=</span><span class="s2">"resize-2026-12-28"</span><span class="p">,</span> <span class="n">result_ttl</span><span class="o">=</span><span class="mi">3600</span><span class="p">)</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="n">group</span><span class="o">.</span><span class="n">progress</span><span class="p">()</span>  <span class="c1"># GroupProgress(total=100, finished=40, failed=2, canceled=0)</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="n">group</span><span class="o">.</span><span class="n">wait</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span>  <span class="c1"># raises JobWaitTimeoutError if the jobs aren't all done in time</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="n">group</span><span class="o">.</span><span class="n">results</span><span class="p">()</span>  <span class="c1"># in the order given</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="n">group</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>  <span class="c1"># cancels the jobs that haven't started</span>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="n">JobGroup</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"resize-2026-12-28"</span><span class="p">,</span> <span class="n">queue</span><span class="o">=</span><span class="s2">"default"</span><span class="p">)</span>  <span class="c1"># None if there is no such group</span>
+</code></pre></div>
+<p><code>name</code> is optional, and must not be in use. The other options are those of <code>enqueue_many</code>.</p>
+<ul>
+<li><code>progress()</code> counts stopped and deleted jobs as canceled, and leaves out failed jobs that will be retried. Requeueing a job makes it
+  unfinished again.</li>
+<li><code>wait()</code> returns once every job is done, even if some failed. Like <code>wait_for_result</code>, avoid calling it inside a job.</li>
+<li><code>results()</code> has <code>job_name</code>, <code>status</code> (<code>None</code> if the job isn't done), <code>return_value</code> and <code>exc_string</code> for each job. Results expire
+  after <code>result_ttl</code> (10 minutes by default), and <code>expired</code> is set for those that have. Set a <code>result_ttl</code> long enough for the whole
+  group to finish.</li>
+<li>To run a job after the group, pass the group as <a href="#running-jobs-in-sequence"><code>depends_on</code></a>. With <code>allow_failure=True</code>, it runs once
+  all jobs are done, whatever the outcome.</li>
+<li>A group is kept for 30 days after the latest job was done, or 24 hours once all are.</li>
+<li>Upgrade every worker before using groups. Older ones don't record that a job is done.</li>
+</ul>
+<h3 id="reading-a-jobs-result-without-waiting">Reading a job's result without waiting<a class="headerlink" href="#reading-a-jobs-result-without-waiting" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler.helpers.queues</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_queue</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scheduler.redis_models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Result</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="n">result</span> <span class="o">=</span> <span class="n">Result</span><span class="o">.</span><span class="n">fetch_latest</span><span class="p">(</span><span class="n">get_queue</span><span class="p">(</span><span class="s2">"default"</span><span class="p">)</span><span class="o">.</span><span class="n">connection</span><span class="p">,</span> <span class="n">job</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>  <span class="c1"># None if there is no result (yet)</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="n">result</span><span class="o">.</span><span class="n">return_value</span>
+</code></pre></div>
+<p>Return values are stored as JSON, so numbers, strings, booleans, lists and dictionaries keep their type (tuples become
+lists). Anything else is stored as text.</p>
+<h3 id="default-values">Default values<a class="headerlink" href="#default-values" title="Permanent link">&para;</a></h3>
+<p>You can set in <code>settings.py</code> a default value for <code>DEFAULT_JOB_TTL</code> and <code>DEFAULT_JOB_TIMEOUT</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="c1"># settings.py</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">SCHEDULER_CONFIG</span> <span class="o">=</span> <span class="n">SchedulerConfiguration</span><span class="p">(</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>    <span class="n">DEFAULT_SUCCESS_TTL</span><span class="o">=</span><span class="mi">10</span> <span class="o">*</span> <span class="mi">60</span><span class="p">,</span>  <span class="c1"># Time To Live (TTL) in seconds to keep successful job results</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>    <span class="n">DEFAULT_FAILURE_TTL</span><span class="o">=</span><span class="mi">365</span> <span class="o">*</span> <span class="mi">24</span> <span class="o">*</span> <span class="mi">60</span> <span class="o">*</span> <span class="mi">60</span><span class="p">,</span>  <span class="c1"># Time To Live (TTL) in seconds to keep job failure information</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>    <span class="n">DEFAULT_JOB_TTL</span><span class="o">=</span><span class="mi">10</span> <span class="o">*</span> <span class="mi">60</span><span class="p">,</span>  <span class="c1"># Time To Live (TTL) in seconds to keep job information</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>    <span class="n">DEFAULT_JOB_TIMEOUT</span><span class="o">=</span><span class="mi">5</span> <span class="o">*</span> <span class="mi">60</span><span class="p">,</span>  <span class="c1"># timeout (seconds) for a job</span>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="p">)</span>
+</code></pre></div>
+<h2 id="managing-tasks-through-the-django-admin">Managing tasks through the Django Admin<a class="headerlink" href="#managing-tasks-through-the-django-admin" title="Permanent link">&para;</a></h2>
+<h3 id="viewing-list-of-scheduled-tasks">Viewing list of scheduled tasks<a class="headerlink" href="#viewing-list-of-scheduled-tasks" title="Permanent link">&para;</a></h3>
+<p><img alt="" src="../media/admin-tasks-list.jpg" /></p>
+<h3 id="viewing-details-of-a-scheduled-task">Viewing details of a scheduled task<a class="headerlink" href="#viewing-details-of-a-scheduled-task" title="Permanent link">&para;</a></h3>
+<p>It is possible to view list of executions of a task, as well as the details of a specific execution.
+<img alt="" src="../media/admin-task-details.jpg" /></p>
+<h3 id="scheduling-a-task-through-django-admin">Scheduling a task Through django-admin<a class="headerlink" href="#scheduling-a-task-through-django-admin" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Sign in to the Django Admin site (e.g., <a href="http://localhost:8000/admin/">http://localhost:8000/admin/</a>) and locate the <code>Tasks Scheduler</code> section.</li>
+<li>Click on the <strong>Add</strong>  on <code>Tasks</code></li>
+<li>Enter a unique name for the task in the <strong>Name</strong> field.</li>
+<li>Select the task type, and according to the type, the form will change for the scheduling details.<ul>
+<li>For <code>Repeatable task</code><ul>
+<li>Enter an Interval, and choose the Interval unit. This will calculate the time before the function is called
+  again.</li>
+<li>In the Repeat field, enter the number of times the job is to be run. Leaving the field empty, means the job
+  will be scheduled to run forever.</li>
+</ul>
+</li>
+<li>For <code>Cron task</code><ul>
+<li>In the Repeat field, enter the number of times the job is to be run. Leaving the field empty, means the job
+  will be scheduled to run forever.</li>
+<li>In the cron string field, enter a cron string describing how often the job should run.</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>In the <strong>Callable</strong> field, enter a Python dot notation path to the method that defines the job. For the example
+  above, that would be <code>myapp.jobs.count</code></li>
+<li>Choose your <strong>Queue</strong>.
+  The queues listed are defined in your app <code>settings.py</code> under <code>SCHEDULER_QUEUES</code>.</li>
+<li>Enter the time the job is to be executed in the <strong>Scheduled time</strong> field, in Django's <code>TIME_ZONE</code>.
+  Cron strings are read in <code>TIME_ZONE</code> too, see <a href="#time-zones-and-clock-changes">time zones and clock changes</a>.</li>
+</ul>
+<p><img alt="" src="../media/add-scheduled-task.jpg" /></p>
+<h4 id="optional-fields">Optional fields:<a class="headerlink" href="#optional-fields" title="Permanent link">&para;</a></h4>
+<ul>
+<li>Select whether the job should take priority over existing queued jobs when it is queued (jobs waiting to be executed)
+  by using <strong>at front</strong>.</li>
+<li><strong>Timeout</strong> specifies the maximum time in seconds the job is allowed to run. A blank value uses
+  <code>DEFAULT_JOB_TIMEOUT</code>, and <code>-1</code> means it can run forever.</li>
+<li><strong>Result TTL</strong> (Time to live): The time to live value (in seconds) of the job result.<ul>
+<li><code>-1</code>: Result never expires, you should delete jobs manually.</li>
+<li><code>0</code>: Result gets deleted immediately.</li>
+<li><code>n</code> (where <code>n &gt; 0</code>) : Result expires after n seconds.</li>
+</ul>
+</li>
+<li><strong>Max retries</strong> and <strong>Retry intervals</strong>: how many times to run the task again if it fails, and the seconds to wait before each
+  retry, such as <code>10,60,300</code>. The run only counts as failed, and the admins are only emailed, after the last attempt. The next run
+  is scheduled then, so long retries can make a task skip runs. See <a href="#retrying-failed-jobs">retrying failed jobs</a>.</li>
+</ul>
+<p>Once you are done, click <strong>Save</strong> and your job will be persisted to django database.</p>
+<h4 id="time-zones-and-clock-changes">Time zones and clock changes<a class="headerlink" href="#time-zones-and-clock-changes" title="Permanent link">&para;</a></h4>
+<p>Cron tasks run in the <code>TIME_ZONE</code> of your Django settings, whatever <code>USE_TZ</code> is, and follow daylight saving: <code>0 9 * * *</code> is always 09:00
+local time. If you haven't set <code>TIME_ZONE</code>, Django uses <code>America/Chicago</code>.</p>
+<p>On the days the clocks change:</p>
+<table>
+<thead>
+<tr>
+<th>Cron string</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>At a time that is skipped, such as <code>30 2 * * *</code> in New York</td>
+<td>Runs right after the gap, at 03:00</td>
+</tr>
+<tr>
+<td>At a time that happens twice, such as <code>30 1 * * *</code> in New York</td>
+<td>Runs the first time only</td>
+</tr>
+<tr>
+<td>Every hour or every few hours (the hour field starts with <code>*</code>)</td>
+<td>Runs in both of the repeated hours</td>
+</tr>
+</tbody>
+</table>
+<p>A repeatable task doesn't follow the clock: "every 1 day" means every 24 hours. For the same local time every day, use a cron task.</p>
+<p>Time zone data comes from the system. Minimal Linux images may have none, in which case you need to install the <code>tzdata</code> package from PyPI.</p>
+<h4 id="editing-a-scheduled-task">Editing a scheduled task<a class="headerlink" href="#editing-a-scheduled-task" title="Permanent link">&para;</a></h4>
+<p>Changing a task's schedule, queue, timeout or result TTL replaces its pending job, and disabling the task removes it.
+A job that is already queued or running is not affected.</p>
+<h4 id="support-for-arguments-for-tasks">Support for arguments for tasks<a class="headerlink" href="#support-for-arguments-for-tasks" title="Permanent link">&para;</a></h4>
+<p>django-tasks-scheduler supports scheduling tasks calling methods with arguments, as well as arguments that should be
+calculated in runtime.</p>
+<p><img alt="" src="../media/add-args.jpg" /></p>
+<h3 id="viewing-queue-statistics">Viewing queue statistics<a class="headerlink" href="#viewing-queue-statistics" title="Permanent link">&para;</a></h3>
+<p><img alt="" src="../media/admin-queues-list.jpg" /></p>
+<h3 id="viewing-queue-specific-registry-jobs">Viewing queue specific registry jobs<a class="headerlink" href="#viewing-queue-specific-registry-jobs" title="Permanent link">&para;</a></h3>
+<p><img alt="" src="../media/admin-queue-registry.jpg" /></p>
+<h3 id="viewing-workers-list">Viewing workers list<a class="headerlink" href="#viewing-workers-list" title="Permanent link">&para;</a></h3>
+<p><img alt="" src="../media/admin-workers-list.jpg" /></p>
+<h3 id="viewing-worker-details">Viewing worker details<a class="headerlink" href="#viewing-worker-details" title="Permanent link">&para;</a></h3>
+<p><img alt="" src="../media/admin-worker-details.jpg" /></p>
+<h2 id="enqueue-jobs-using-the-command-line">Enqueue jobs using the command line<a class="headerlink" href="#enqueue-jobs-using-the-command-line" title="Permanent link">&para;</a></h2>
+<p>It is possible to queue a job to be executed from the command line
+using django management command:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>run_job<span class="w"> </span>-q<span class="w"> </span><span class="o">{</span>queue<span class="o">}</span><span class="w"> </span>-t<span class="w"> </span><span class="o">{</span>timeout<span class="o">}</span><span class="w"> </span>-r<span class="w"> </span><span class="o">{</span>result_ttl<span class="o">}</span><span class="w"> </span><span class="o">{</span>callable<span class="o">}</span><span class="w"> </span><span class="o">{</span>args<span class="o">}</span>
+</code></pre></div>
+<h2 id="running-a-worker-to-process-queued-jobs-in-the-background">Running a worker to process queued jobs in the background<a class="headerlink" href="#running-a-worker-to-process-queued-jobs-in-the-background" title="Permanent link">&para;</a></h2>
+<p>Create a worker to execute queued jobs on specific queues using:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>usage:<span class="w"> </span>manage.py<span class="w"> </span>scheduler_worker<span class="w"> </span><span class="o">[</span>-h<span class="o">]</span><span class="w"> </span><span class="o">[</span>--workers<span class="w"> </span>WORKERS<span class="o">]</span><span class="w"> </span><span class="o">[</span>--pid<span class="w"> </span>PIDFILE<span class="o">]</span><span class="w"> </span><span class="o">[</span>--name<span class="w"> </span>NAME<span class="o">]</span><span class="w"> </span><span class="o">[</span>--worker-ttl<span class="w"> </span>WORKER_TTL<span class="o">]</span><span class="w"> </span><span class="o">[</span>--fork-job-execution<span class="w"> </span>FORK_JOB_EXECUTION<span class="o">]</span><span class="w"> </span><span class="o">[</span>--sentry-dsn<span class="w"> </span>SENTRY_DSN<span class="o">]</span><span class="w"> </span><span class="o">[</span>--sentry-debug<span class="o">]</span><span class="w"> </span><span class="o">[</span>--sentry-ca-certs<span class="w"> </span>SENTRY_CA_CERTS<span class="o">]</span><span class="w"> </span><span class="o">[</span>--burst<span class="o">]</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">                                  </span><span class="o">[</span>--max-jobs<span class="w"> </span>MAX_JOBS<span class="o">]</span><span class="w"> </span><span class="o">[</span>--max-idle-time<span class="w"> </span>MAX_IDLE_TIME<span class="o">]</span><span class="w"> </span><span class="o">[</span>--without-scheduler<span class="o">]</span><span class="w"> </span><span class="o">[</span>--version<span class="o">]</span><span class="w"> </span><span class="o">[</span>-v<span class="w"> </span><span class="o">{</span><span class="m">0</span>,1,2,3<span class="o">}]</span><span class="w"> </span><span class="o">[</span>--settings<span class="w"> </span>SETTINGS<span class="o">]</span><span class="w"> </span><span class="o">[</span>--pythonpath<span class="w"> </span>PYTHONPATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--traceback<span class="o">]</span><span class="w"> </span><span class="o">[</span>--no-color<span class="o">]</span><span class="w"> </span><span class="o">[</span>--force-color<span class="o">]</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">                                  </span><span class="o">[</span>--skip-checks<span class="o">]</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">                                  </span><span class="o">[</span>queues<span class="w"> </span>...<span class="o">]</span>
+</code></pre></div>
+<p>More information about the different parameters can be found in the <a href="../commands/">commands documentation</a>.</p>
+<h3 id="running-several-workers-with-one-command">Running several workers with one command<a class="headerlink" href="#running-several-workers-with-one-command" title="Permanent link">&para;</a></h3>
+<p>A worker runs one job at a time. To run four at once, for example in a container:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>python<span class="w"> </span>manage.py<span class="w"> </span>scheduler_worker<span class="w"> </span>--workers<span class="w"> </span><span class="m">4</span><span class="w"> </span>high<span class="w"> </span>default
+</code></pre></div>
+<ul>
+<li>Each worker is a process of its own, listed separately in the admin. They are named <code>{name}.{number}.{generation}</code>, such as
+  <code>web.2.1</code>, where the name is <code>--name</code>, or else the hostname and process ID.</li>
+<li>A worker that crashes is replaced after a second, and later if it keeps crashing. After 10 crashes in a row, each within a minute of
+  starting, it is given up. Once no workers are left, the command exits, with 1 if any was given up.</li>
+<li>A worker that stops normally isn't replaced: when it is told to, or because of <code>--burst</code>, <code>--max-jobs</code> or <code>--max-idle-time</code>.</li>
+<li>SIGTERM or Ctrl+C lets running jobs finish. A second one, at least a second later, stops them. Give the container enough time to
+  finish its jobs, such as with <code>docker stop --time</code> or Kubernetes' <code>terminationGracePeriodSeconds</code>.</li>
+</ul>
+<p>This needs a platform with <code>fork</code>, so not Windows, and a real broker rather than <code>fakeredis</code>.</p>
+<p>systemd remains the better choice on a server that already uses it, if you want to stop, restart or limit the resources of each worker
+separately.</p>
+<h3 id="running-multiple-workers-as-unixlinux-services-using-systemd">Running multiple workers as unix/linux services using systemd<a class="headerlink" href="#running-multiple-workers-as-unixlinux-services-using-systemd" title="Permanent link">&para;</a></h3>
+<p>You can have multiple workers running as system services.
+To have multiple scheduler workers, edit the <code>/etc/systemd/system/scheduler_worker@.service</code>
+file, make sure it ends with <code>@.service</code>, the following is example:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="c1"># /etc/systemd/system/scheduler_worker@.service</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="k">[Unit]</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="na">Description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">scheduler_worker daemon</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="na">After</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">network.target</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="k">[Service]</span>
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="na">WorkingDirectory</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">{{ path_to_your_project_folder } }</span>
+<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="na">ExecStart</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">/home/ubuntu/.virtualenv/{ { your_virtualenv } }/bin/python </span>\
+<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="w">            </span><span class="s">{{ path_to_your_project_folder } }/manage.py </span>\
+<a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a><span class="w">            </span><span class="s">scheduler_worker high default low</span>
+<a id="__codelineno-15-11" name="__codelineno-15-11" href="#__codelineno-15-11"></a><span class="c1"># Optional</span>
+<a id="__codelineno-15-12" name="__codelineno-15-12" href="#__codelineno-15-12"></a><span class="c1"># {{user to run scheduler_worker as}}</span>
+<a id="__codelineno-15-13" name="__codelineno-15-13" href="#__codelineno-15-13"></a><span class="na">User</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">ubuntu</span>
+<a id="__codelineno-15-14" name="__codelineno-15-14" href="#__codelineno-15-14"></a><span class="c1"># {{group to run scheduler_worker as}}</span>
+<a id="__codelineno-15-15" name="__codelineno-15-15" href="#__codelineno-15-15"></a><span class="na">Group</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">www-data</span>
+<a id="__codelineno-15-16" name="__codelineno-15-16" href="#__codelineno-15-16"></a><span class="c1"># Redirect logs to syslog</span>
+<a id="__codelineno-15-17" name="__codelineno-15-17" href="#__codelineno-15-17"></a><span class="na">StandardOutput</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">syslog</span>
+<a id="__codelineno-15-18" name="__codelineno-15-18" href="#__codelineno-15-18"></a><span class="na">StandardError</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">syslog</span>
+<a id="__codelineno-15-19" name="__codelineno-15-19" href="#__codelineno-15-19"></a><span class="na">SyslogIdentifier</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">scheduler_worker</span>
+<a id="__codelineno-15-20" name="__codelineno-15-20" href="#__codelineno-15-20"></a><span class="na">Environment</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">OBJC_DISABLE_INITIALIZE_FORK_SAFETY = YES</span>
+<a id="__codelineno-15-21" name="__codelineno-15-21" href="#__codelineno-15-21"></a><span class="na">Environment</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">LC_ALL = en_US.UTF-8</span>
+<a id="__codelineno-15-22" name="__codelineno-15-22" href="#__codelineno-15-22"></a><span class="na">Environment</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">LANG = en_US.UTF-8</span>
+<a id="__codelineno-15-23" name="__codelineno-15-23" href="#__codelineno-15-23"></a>
+<a id="__codelineno-15-24" name="__codelineno-15-24" href="#__codelineno-15-24"></a><span class="k">[Install]</span>
+<a id="__codelineno-15-25" name="__codelineno-15-25" href="#__codelineno-15-25"></a><span class="na">WantedBy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">multi-user.target</span>
+</code></pre></div>
+<p>After you are done editing the file, reload the settings and start the new workers:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>daemon-reload
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>start<span class="w"> </span>scheduler_worker@<span class="o">{</span><span class="m">1</span>..3<span class="o">}</span>
+</code></pre></div>
+<p>You can target a specific worker using its number:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>stop<span class="w"> </span>scheduler_worker@2
+</code></pre></div>
+
+
+
+
+
+
+
+
+
+  
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../configuration/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Configuration">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Configuration
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../commands/" class="md-footer__link md-footer__link--next" aria-label="Next: Management commands">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Management commands
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2022 - 2023 Daniel Moran
+    </div>
+  
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "content.action.view", "content.code.annotate", "content.code.copy", "content.tooltips", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
