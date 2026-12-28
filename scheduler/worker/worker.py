@@ -316,7 +316,7 @@ class Worker:
         self._command_listener.start()
         if self.with_scheduler:
             self.scheduler = WorkerScheduler(self.queues, worker_name=self.name)
-            self.scheduler.start()
+            self.scheduler.start(standby=not self.burst)
             self._model.has_scheduler = True
             self._model.save(connection=self.connection)
         if self.with_scheduler and self.burst:
@@ -377,7 +377,7 @@ class Worker:
             self.scheduler = WorkerScheduler(self.queues, worker_name=self.name)
         if self.scheduler.status == SchedulerStatus.STOPPED:
             self.log(DEBUG, "Starting scheduler thread")
-            self.scheduler.start()
+            self.scheduler.start(standby=not self.burst)
             self._model.has_scheduler = True
         if self.burst:
             self.log(DEBUG, "Stopping scheduler thread (burst mode)")

@@ -115,7 +115,9 @@ Default: `30` (30 seconds).
 
 ### SCHEDULER_CONFIG: `SCHEDULER_FALLBACK_PERIOD_SECS`
 
-Period (secs) to wait before requiring to reacquire locks.
+How often (seconds) a worker tries to take over scheduling for queues that no other worker is scheduling, for example
+because that worker crashed. A crashed worker's locks first have to expire, `SCHEDULER_INTERVAL` + 60 seconds after its
+last heartbeat.
 
 Default: `120` (2 minutes).
 

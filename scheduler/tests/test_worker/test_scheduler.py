@@ -295,3 +295,42 @@ class TestSchedulerThread(SchedulerBaseCase):
         self.assertEqual(["default"], passes[0])
         self.assertEqual(2, close_db_connections.call_count)  # a broken connection is not used again
         self.assertEqual(SchedulerStatus.STOPPED, scheduler.status)
+
+    def test_takes_over_the_locks_of_a_crashed_worker(self):
+        """#455"""
+        queue = get_queue("default")
+        crashed = SchedulerLock(queue.name)
+        crashed.acquire("crashed", connection=queue.connection, expire=60)
+        scheduler = WorkerScheduler([queue], worker_name="standby", interval=0.05)
+        with (
+            patch.object(SCHEDULER_CONFIG, "SCHEDULER_FALLBACK_PERIOD_SECS", 0),
+            patch("scheduler.worker.scheduler._reschedule_tasks"),
+        ):
+            scheduler.start()
+            try:
+                self.assertIsNotNone(scheduler._thread)
+                self.assertEqual({}, scheduler._locks)
+                crashed.release()
+                self._wait_until(lambda: "default" in scheduler._locks)
+            finally:
+                scheduler.request_stop_and_wait()
+
+    def test_burst_worker_does_not_wait_for_locks(self):
+        queue = get_queue("default")
+        SchedulerLock(queue.name).acquire("other", connection=queue.connection, expire=60)
+        worker = create_worker("default", name="burst", burst=True, with_scheduler=True)
+        with patch("scheduler.worker.scheduler.Thread") as thread:
+            worker.work()
+
+        thread.assert_not_called()
+
+    def test_stopping_does_not_wait_for_the_next_interval(self):
+        scheduler = WorkerScheduler([get_queue("default")], worker_name="stop", interval=30)
+        passes = []
+        with patch("scheduler.worker.scheduler._reschedule_tasks", side_effect=lambda queue_names: passes.append(1)):
+            scheduler.start()
+            self._wait_until(lambda: passes)
+            started = time.monotonic()
+            scheduler.request_stop_and_wait()
+
+        self.assertLess(time.monotonic() - started, 5)

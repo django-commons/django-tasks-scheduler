@@ -17,6 +17,7 @@
 - A finished job always has its result: both are saved together #451
 - Stopping a job no longer signals processes outside the worker #453
 - The scheduler keeps running after a broker or database error #454
+- Workers take over scheduling from a crashed one in minutes, and stop faster #455
 
 ## v4.5.1 🌈
 

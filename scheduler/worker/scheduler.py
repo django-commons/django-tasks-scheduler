@@ -1,5 +1,4 @@
 import os
-import time
 import traceback
 import uuid
 from collections import defaultdict
@@ -7,7 +6,7 @@ from collections.abc import Collection, Sequence
 from datetime import datetime
 from enum import Enum
 from logging import DEBUG, ERROR, INFO, WARNING
-from threading import Thread
+from threading import Event, Thread
 from typing import Any
 
 import django
@@ -67,6 +66,7 @@ class WorkerScheduler:
         self.connection = get_queue_connection(queues[0].name)
         self.interval = interval or SCHEDULER_CONFIG.SCHEDULER_INTERVAL
         self._stop_requested = False
+        self._stop_event = Event()
         self.status = SchedulerStatus.STOPPED
         self._thread: Thread | None = None
         self._pid: int | None = None
@@ -81,7 +81,7 @@ class WorkerScheduler:
         logger.log(level, f"[Scheduler {self.worker_name}/{self._pid}]: {message}", *args, **kwargs)
 
     def _should_reacquire_locks(self) -> bool:
-        """Returns True if lock_acquisition_time is longer than 10 minutes ago"""
+        """Returns True if the last attempt was more than `SCHEDULER_FALLBACK_PERIOD_SECS` ago"""
         if not self.lock_acquisition_time:
             return True
         seconds_since = (utcnow() - self.lock_acquisition_time).total_seconds()
@@ -111,18 +111,26 @@ class WorkerScheduler:
     def _refresh_scheduled_job_registries(self) -> None:
         self._scheduled_job_registries = [get_queue(queue_name).scheduled_job_registry for queue_name in self._locks]
 
-    def start(self) -> None:
+    def start(self, standby: bool = True) -> None:
+        """Starts the scheduler thread.
+
+        :param standby: Whether to start it even if other schedulers hold all the locks, ready to take over from them.
+        """
         locks = self._acquire_locks()
-        if len(locks) == 0:
+        if len(locks) == 0 and not standby:
             return
         self.status = SchedulerStatus.STARTED
         self._thread = Thread(target=run_scheduler, args=(self,), name="scheduler-thread")
         self._thread.start()
 
     def request_stop_and_wait(self) -> None:
-        """Toggle self._stop_requested that's checked on every loop"""
+        """Toggle self._stop_requested that's checked on every loop, ending the wait for the next one"""
         self.log(DEBUG, "Stop Scheduler requested")
-        self._stop_requested = True
+        # Set the event only once: a signal handler may call this in the middle of another call, and would wait forever for
+        # the event's internal lock.
+        if not self._stop_requested:
+            self._stop_requested = True
+            self._stop_event.set()
         if self._thread is not None:
             self._thread.join()
 
@@ -169,7 +177,7 @@ class WorkerScheduler:
                 # or the database being away for a moment, must not end it. Locks lost meanwhile are taken again later.
                 self.log(ERROR, f"Scheduling failed, trying again in {self.interval} seconds", exc_info=True)
                 close_db_connections()  # Django does not replace a broken connection by itself outside of a request
-            time.sleep(self.interval)
+            self._stop_event.wait(self.interval)
 
     def enqueue_scheduled_jobs(self) -> None:
         """Enqueue jobs whose timestamp is in the past"""
