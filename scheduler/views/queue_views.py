@@ -92,13 +92,40 @@ def queue_workers(request: HttpRequest, queue_name: str) -> HttpResponse:
     return render(request, "admin/scheduler/queue_workers.html", context_data)
 
 
-def stats_json(request: HttpRequest) -> JsonResponse | HttpResponseNotFound:
+def _may_read_stats(request: HttpRequest) -> bool:
+    """Whether the request is from a staff user, or has a token that `TOKEN_VALIDATION_METHOD` accepts."""
     auth_token = request.headers.get("Authorization")
     token_validation_func = settings.SCHEDULER_CONFIG.TOKEN_VALIDATION_METHOD
-    if request.user.is_staff or (token_validation_func and auth_token and token_validation_func(auth_token)):  # type: ignore
-        return JsonResponse(get_statistics())
+    return bool(
+        request.user.is_staff
+        or (auth_token and token_validation_func is not None and token_validation_func(auth_token))
+    )
 
-    return HttpResponseNotFound()
+
+def stats_json(request: HttpRequest) -> JsonResponse | HttpResponseNotFound:
+    if not _may_read_stats(request):
+        return HttpResponseNotFound()
+    return JsonResponse(get_statistics())
+
+
+@never_cache
+def metrics(request: HttpRequest) -> HttpResponse:
+    """The figures of all queues, for Prometheus."""
+    if not _may_read_stats(request):
+        return HttpResponseNotFound()
+    try:
+        from prometheus_client import CollectorRegistry
+        from prometheus_client.exposition import choose_encoder
+
+        from scheduler.helpers.metrics import SchedulerCollector
+    except ImportError as e:
+        logger.warning(f"Metrics need the prometheus extra, `pip install django-tasks-scheduler[prometheus]`: {e}")
+        return HttpResponseNotFound()
+
+    registry = CollectorRegistry()
+    registry.register(SchedulerCollector())
+    encoder, content_type = choose_encoder(request.headers.get("Accept", ""))
+    return HttpResponse(encoder(registry), content_type=content_type)
 
 
 def _queue_address(queue_name: str) -> dict[str, Any]:

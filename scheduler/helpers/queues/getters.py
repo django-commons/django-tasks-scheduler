@@ -98,13 +98,18 @@ def get_queue(name: str = "default", fail_fast: bool = False) -> Queue:
     return Queue(name=name, connection=connection, is_async=is_async)
 
 
+def get_broker_id(queue_name: str) -> str:
+    """Returns a string that is the same for all queues on the same broker database. It may contain credentials."""
+    config = get_queue_configuration(queue_name)
+    return repr([getattr(config, field, None) for field in sorted(config.__CONNECTION_FIELDS__ | {"DB"})])
+
+
 def _queue_names_by_broker() -> list[str]:
     """Returns the name of one queue on each distinct broker database the queues use."""
     seen: set[str] = set()
     queue_names = []
     for queue_name in get_queue_names():
-        config = get_queue_configuration(queue_name)
-        broker = repr([getattr(config, field, None) for field in sorted(config.__CONNECTION_FIELDS__ | {"DB"})])
+        broker = get_broker_id(queue_name)
         if broker not in seen:
             seen.add(broker)
             queue_names.append(queue_name)

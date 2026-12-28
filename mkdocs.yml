@@ -106,4 +106,5 @@ nav:
   - Configuration: configuration.md
   - Usage: usage.md
   - Management commands: commands.md
+  - Prometheus metrics: metrics.md
   - Change log: changelog.md

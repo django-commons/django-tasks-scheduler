@@ -697,7 +697,8 @@ class Worker:
         if job_status is None:
             self.log(WARNING, "Job status is None, completed and expired?")
             return
-        elif stopped_job_name == job.name:  # job execution process killed deliberately
+        job.started_at = job.get_field("started_at", self.connection)  # recorded by the process that died
+        if stopped_job_name == job.name:  # job execution process killed deliberately
             self.log(WARNING, "Job stopped by user, moving job to failed-jobs-registry")
             job.call_stopped_callback()
             self.handle_job_failure(

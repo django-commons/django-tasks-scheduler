@@ -144,7 +144,7 @@ Default: `2.0`.
 ### SCHEDULER_CONFIG: `TOKEN_VALIDATION_METHOD`
 
 Method to validate request `Authorization` header with.
-Enables checking stats using API token.
+Enables checking stats, and reading the [Prometheus metrics](metrics.md), using an API token.
 
 Default: no tokens allowed.
 

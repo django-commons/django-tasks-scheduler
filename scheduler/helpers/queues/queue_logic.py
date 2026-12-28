@@ -98,6 +98,12 @@ class Queue:
         "canceled": "canceled_job_registry",
         "queued": "queued_job_registry",
     }
+    # The fields of the queue's totals counting the jobs that ended with each status.
+    OUTCOMES: ClassVar[dict[JobStatus, str]] = {
+        JobStatus.FINISHED: "successful",
+        JobStatus.FAILED: "failed",
+        JobStatus.STOPPED: "stopped",
+    }
 
     def __init__(self, connection: ConnectionType, name: str, is_async: bool = True) -> None:
         """Initializes a Queue object.
@@ -116,6 +122,7 @@ class Queue:
         self.scheduled_job_registry = ScheduledJobRegistry(name=self.name)
         self.canceled_job_registry = CanceledJobRegistry(name=self.name)
         self.unstarted_job_registry = UnstartedJobRegistry(name=self.name)
+        self.totals_key = f":queue:{self.name}:totals"
 
     def __len__(self) -> int:
         return self.count
@@ -391,7 +398,22 @@ class Queue:
                 pipeline=pipeline,
             )
             self.unstarted_job_registry.delete(pipeline, job.name)
+            self._add_to_totals(job, pipeline)
             pipeline.execute()
+
+    def _add_to_totals(self, job: JobModel, pipeline: PipelineType) -> None:
+        """Counts a job that ended in the queue's totals, which never expire, unlike the jobs and the workers."""
+        pipeline.hincrby(self.totals_key, self.OUTCOMES[job.status], 1)
+        if job.started_at is None or job.ended_at is None:
+            return
+        # Never negative: the times may come from different machines.
+        run_seconds = max(0.0, (job.ended_at - job.started_at).total_seconds())
+        if job.timeout > 0:  # an abandoned job is only noticed some time after it ended
+            run_seconds = min(run_seconds, job.timeout)
+        pipeline.hincrbyfloat(self.totals_key, "run_seconds", run_seconds)
+        if job.enqueued_at is not None:
+            wait_seconds = max(0.0, (job.started_at - job.enqueued_at).total_seconds())
+            pipeline.hincrbyfloat(self.totals_key, "wait_seconds", wait_seconds)
 
     def run_sync(self, job: JobModel) -> JobModel:
         """Run a job synchronously, meaning on the same process the method was called."""

@@ -45,6 +45,7 @@ dependencies = [
   "redis>=6",
   "typing-extensions>=4.15",
 ]
+optional-dependencies.prometheus = ["prometheus-client>=0.20"]
 optional-dependencies.sentry = ["sentry-sdk>=2.23,<4"]
 optional-dependencies.valkey = ["valkey>=6.0.2"]
 optional-dependencies.yaml = ["pyyaml>=6", "types-pyyaml>=6.0.12.20250516"]
@@ -61,6 +62,7 @@ dev = [
   "fakeredis[lua]>=2.28",
   "mypy>=1.20",
   "pre-commit>=4.2",
+  "prometheus-client>=0.20",
   "pyyaml>=6",
   "ruff>=0.16",
   "time-machine>=2.19",

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 🚀 Features
+
+- [Prometheus metrics](metrics.md) for queues, jobs and workers
+
 ### 🐛 Bug Fixes
 
 - Fix naive scheduled times running an hour early in winter #441
