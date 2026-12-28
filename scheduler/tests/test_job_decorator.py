@@ -265,3 +265,23 @@ class JobDecoratorTest(TestCase):
         self.assertEqual(j.func, long_running_func)
         self.assertEqual(j.kwargs, {})
         self.assertEqual(j.status, JobStatus.FAILED)
+
+
+class JobDecoratorConnectionTest(TestCase):
+    def test_job_is_enqueued_through_the_given_connection(self):
+        """#448"""
+        queue = get_queue("default")
+        other_connection = get_queue("test3").connection  # another database
+        queue.connection.flushall()
+
+        @job("default", connection=other_connection)
+        def func():
+            pass
+
+        self.addCleanup(JOB_METHODS_LIST.pop)
+        created = func.delay()
+
+        self.assertTrue(JobModel.exists(created.name, connection=other_connection))
+        self.assertEqual([created.name], queue.queued_job_registry.all(other_connection))
+        self.assertFalse(JobModel.exists(created.name, connection=queue.connection))
+        self.assertEqual("default", created.queue_name)

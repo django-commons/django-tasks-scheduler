@@ -116,6 +116,10 @@ class Queue:
         return self.count
 
     @property
+    def is_async(self) -> bool:
+        return self._is_async
+
+    @property
     def scheduler_pid(self) -> int | None:
         lock = SchedulerLock(self.name)
         token = as_str(lock.value(self.connection))

@@ -43,7 +43,7 @@ class job:
 
         :param queue: The queue to use, can be the Queue class itself, or the queue name (str)
         :type queue: Union['Queue', str]
-        :param connection: Broker Connection
+        :param connection: Broker Connection to enqueue through, instead of the one configured for the queue
         :param timeout: Job timeout
         :param result_ttl: Result time to live
         :param job_info_ttl: Time to live for job info
@@ -73,9 +73,11 @@ class job:
     def __call__(self, f: _F) -> _F:
         @wraps(f)
         def delay(*args: Any, **kwargs: Any) -> "JobModel":
-            from scheduler.helpers.queues import get_queue
+            from scheduler.helpers.queues import Queue, get_queue
 
             queue = get_queue(self.queue) if isinstance(self.queue, str) else self.queue
+            if self.connection is not None:
+                queue = Queue(connection=self.connection, name=queue.name, is_async=queue.is_async)
 
             job_name = kwargs.pop("job_name", None)
             at_front = kwargs.pop("at_front", self.at_front)
