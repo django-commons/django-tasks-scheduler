@@ -50,7 +50,9 @@ class StopJobCommand(WorkerCommand):
             logger.debug(
                 f"worker_pid {worker_model.pid}, job_execution_process {worker_model.job_execution_process_pid}"
             )
-            if pgid == worker_model.pid:
+            # The job's process leads a group of its own (`os.setsid` after the fork). Any other group may include the
+            # worker, and whatever started it.
+            if pgid != worker_model.job_execution_process_pid:
                 logger.error("No separate process for job execution, skipping")
                 return
             os.killpg(pgid, signal.SIGTERM)

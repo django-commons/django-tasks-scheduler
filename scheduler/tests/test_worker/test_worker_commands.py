@@ -144,6 +144,24 @@ class WorkerCommandsTest(BaseTestCase):
         kill.assert_called_once_with(os.getpid(), signal.SIGTERM)
         killpg.assert_not_called()
 
+    def test_stop_job_command__signals_only_a_group_led_by_the_job_process(self):
+        """#453"""
+        queue = get_queue("default")
+        job = queue.create_and_enqueue_job(test_job)
+        worker = create_worker("default", name="stop-job-group", with_scheduler=False)
+        worker._model.current_job_name = job.name
+        worker._model.job_execution_process_pid = 1234
+        worker._model.save(queue.connection)
+        command = StopJobCommand(worker_name="stop-job-group", job_name=job.name)
+        for pgid, expected in ((1234, [mock.call(1234, signal.SIGTERM)]), (99, [])):
+            with (
+                self.subTest(pgid=pgid),
+                mock.patch("os.getpgid", return_value=pgid),
+                mock.patch("os.killpg") as killpg,
+            ):
+                command.process_command(queue.connection)
+                self.assertEqual(expected, killpg.mock_calls)
+
     def test_stop_worker_command__bad_worker_name(self):
         # Arrange
         worker_name = "test"
