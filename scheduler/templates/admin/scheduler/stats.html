@@ -27,6 +27,7 @@
                 <tr>
                     <th>Name</th>
                     <th>Scheduled Jobs</th>
+                    <th>Deferred Jobs</th>
                     <th>Queued Jobs</th>
                     <th>Active Jobs</th>
                     <th>Finished Jobs</th>
@@ -53,6 +54,11 @@
                         <td>
                             <a href="{% url 'queue_registry_jobs' queue.name 'scheduled' %}">
                                 {{ queue.scheduled_jobs }}
+                            </a>
+                        </td>
+                        <td>
+                            <a href="{% url 'queue_registry_jobs' queue.name 'deferred' %}">
+                                {{ queue.deferred_jobs }}
                             </a>
                         </td>
                         <td>

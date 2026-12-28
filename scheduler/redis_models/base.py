@@ -69,7 +69,7 @@ def _deserialize(value: bytes | str | None, _type: Any) -> Any:
             return int(value)
         elif _type is float or _type == float | None:
             return float(value)
-        elif _type in {list[str], list[int] | None, dict[str, str]} or _type == Any | None:
+        elif _type in {list[str], list[str] | None, list[int] | None, dict[str, str]} or _type == Any | None:
             return json.loads(value)
         elif issubclass(_type, Enum):
             return _type(as_str(value))

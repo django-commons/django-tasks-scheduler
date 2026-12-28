@@ -29,11 +29,12 @@ class TimeoutFormatError(Exception):
 class JobStatus(str, Enum):
     """The Status of Job within its lifecycle at any given time.
 
-    scheduled -> queued -> (canceled | started -> (finished | failed | stopped))
+    (scheduled | deferred) -> queued -> (canceled | started -> (finished | failed | stopped))
 
     A failed job with retries left goes back to scheduled or queued instead.
     """
 
+    DEFERRED = "deferred"  # Job is waiting for other jobs
     SCHEDULED = "scheduled"  # Job is scheduled to be queued at a later time
     QUEUED = "queued"  # Job is waiting to be processed
     CANCELED = "canceled"  # Job was canceled before being processed
@@ -79,9 +80,21 @@ class JobModel(HashModel):
     retry_intervals: list[int] | None = None  # seconds before each retry, the last one repeats
     attempt: int = 0  # retries used so far
     callable_returned: bool = False  # the job's work is done, so it must not be retried whatever fails afterwards
+    depends_on: list[str] | None = None  # names of the jobs it was created to start after
+    allow_failure: bool = False  # whether it starts once they are done even if they have not succeeded
     status: JobStatus
     created_at: datetime
     meta: dict[str, str]
+
+    @staticmethod
+    def dependents_key(name: str) -> str:
+        """Key of the set of jobs to look at when the job ends: those waiting for it. Some may have stopped waiting."""
+        return f":jobs:{name}:dependents"
+
+    @staticmethod
+    def waiting_on_key(name: str) -> str:
+        """Key of the set of jobs that the job still waits for. It exists as long as the job is deferred, and no longer."""
+        return f":jobs:{name}:waiting_on"
 
     def __hash__(self) -> int:
         return hash(self.name)
@@ -99,6 +112,10 @@ class JobModel(HashModel):
     @property
     def is_queued(self) -> bool:
         return self.status == JobStatus.QUEUED
+
+    @property
+    def is_deferred(self) -> bool:
+        return self.status == JobStatus.DEFERRED
 
     @property
     def is_canceled(self) -> bool:
@@ -287,8 +304,12 @@ class JobModel(HashModel):
         on_stopped: Callback | None = None,
         at_front: bool = False,
         retry: Retry | None = None,
+        depends_on: list[str] | None = None,
+        allow_failure: bool = False,
+        save: bool = True,
     ) -> Self:
         """Creates a new job-model for the given function, arguments, and keyword arguments.
+        :param save: Whether to save it. If not, the caller has to.
         :returns: A job-model instance.
         """
         args = args or []
@@ -347,18 +368,21 @@ class JobModel(HashModel):
             stopped_callback_timeout=on_stopped.timeout if on_stopped else None,
             max_retries=retry.max if retry else 0,
             retry_intervals=cast(list[int], retry.intervals) if retry else None,
+            depends_on=depends_on,
+            allow_failure=allow_failure,
             success_ttl=result_ttl,
             job_info_ttl=job_info_ttl,
             timeout=timeout,
             status=status,
             last_heartbeat=None,
-            meta=meta or {},
+            meta=dict(meta or {}),
             worker_name=None,
             enqueued_at=None,
             started_at=None,
             ended_at=None,
         )
-        model.save(connection=connection)
+        if save:
+            model.save(connection=connection)
         return model
 
 

@@ -164,6 +164,7 @@ class QueueData:
     failed_jobs: int
     scheduled_jobs: int
     canceled_jobs: int
+    deferred_jobs: int
 
 
 def get_statistics(run_maintenance_tasks: bool = False) -> dict[str, list[dict[str, Any]]]:
@@ -207,6 +208,7 @@ def get_statistics(run_maintenance_tasks: bool = False) -> dict[str, list[dict[s
                 failed_jobs=counts["failed"],
                 scheduled_jobs=counts["scheduled"],
                 canceled_jobs=counts["canceled"],
+                deferred_jobs=counts["deferred"],
             )
             queues.append(queue_data)
         except ConnectionErrorTypes as e:

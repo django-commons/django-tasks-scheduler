@@ -6,6 +6,8 @@
 
 - [Prometheus metrics](metrics.md) for queues, jobs and workers
 - [Retries](usage.md#retrying-failed-jobs) for failed jobs and tasks
+- [Run jobs in sequence](usage.md#running-jobs-in-sequence) with `chain` and `depends_on`. Upgrade every worker before using it:
+  older ones leave the later jobs waiting
 - `wait_for_result` waits for a job and returns its return value
 
 ### 🐛 Bug Fixes

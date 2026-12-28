@@ -18,6 +18,7 @@ class SchedulerStatsTest(TestCase):
         "queues": [
             {
                 "canceled_jobs": 0,
+                "deferred_jobs": 0,
                 "failed_jobs": 0,
                 "finished_jobs": 0,
                 "name": "default",
@@ -74,11 +75,11 @@ class SchedulerStatsTest(TestCase):
             """
 Django-Scheduler CLI Dashboard
 
---------------------------------------------------------------------------------------------------------
-| Name             | Scheduled |    Queued |    Active |  Finished |    Failed |  Canceled |   Workers |
---------------------------------------------------------------------------------------------------------
-| default          |         0 |         0 |         0 |         0 |         0 |         0 |         0 |
---------------------------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------------------------
+| Name             | Scheduled |  Deferred |    Queued |    Active |  Finished |    Failed |  Canceled |   Workers |
+--------------------------------------------------------------------------------------------------------------------
+| default          |         0 |         0 |         0 |         0 |         0 |         0 |         0 |         0 |
+--------------------------------------------------------------------------------------------------------------------
 """,
         )
 
@@ -93,7 +94,9 @@ Django-Scheduler CLI Dashboard
         call_command("scheduler_stats", "--no-color")
         # assert
         row = next(line for line in sys.stdout.getvalue().splitlines() if line.startswith("| default"))
-        self.assertEqual(["default", "3", "0", "0", "0", "1", "0", "0"], [c.strip() for c in row.strip("|").split("|")])
+        self.assertEqual(
+            ["default", "3", "0", "0", "0", "0", "1", "0", "0"], [c.strip() for c in row.strip("|").split("|")]
+        )
 
     def test_scheduler_stats__bad_args(self):
         # arrange

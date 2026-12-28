@@ -1,6 +1,7 @@
 __all__ = [
     "ActiveJobRegistry",
     "CanceledJobRegistry",
+    "DeferredJobRegistry",
     "DequeueInterrupted",
     "DequeueTimeout",
     "FailedJobRegistry",
@@ -27,6 +28,7 @@ from .registry.base_registry import DequeueInterrupted, DequeueTimeout, JobNames
 from .registry.queue_registries import (
     ActiveJobRegistry,
     CanceledJobRegistry,
+    DeferredJobRegistry,
     FailedJobRegistry,
     FinishedJobRegistry,
     QueuedJobRegistry,

@@ -79,18 +79,31 @@ class SentryIntegration(Integration):
         def sentry_patched_enqueue_job(
             self: Queue, job_model: Any, pipeline: PipelineType | None = None, at_front: bool = False
         ) -> Any:
-            scope = sentry_sdk.get_current_scope()
-            if scope.span is not None:
-                # A new dict, not an update in place: assigning marks the field as changed, without which an
-                # already saved job doesn't write it, and the caller's `meta` may be shared between jobs.
-                headers = dict(scope.iter_trace_propagation_headers())
-                job_model.meta = {**job_model.meta, "_sentry_trace_headers": headers}
-
+            _add_trace_headers(job_model)
             return old_enqueue_job(self, job_model, pipeline=pipeline, at_front=at_front)
 
         Queue.enqueue_job = sentry_patched_enqueue_job  # type: ignore[method-assign]
 
+        old_prepare_new_job = Queue._prepare_new_job
+
+        @ensure_integration_enabled(SentryIntegration, old_prepare_new_job)
+        def sentry_patched_prepare_new_job(self: Queue, job: JobModel) -> None:
+            _add_trace_headers(job)
+            old_prepare_new_job(self, job)
+
+        Queue._prepare_new_job = sentry_patched_prepare_new_job  # type: ignore[method-assign]
+
         _ignore_logger("rq.worker")
+
+
+def _add_trace_headers(job: Any) -> None:
+    """Has the job continue the current trace, if any, when it runs."""
+    scope = sentry_sdk.get_current_scope()
+    if scope.span is not None:
+        # A new dict, not an update in place: assigning marks the field as changed, without which an already saved job
+        # doesn't write it.
+        headers = dict(scope.iter_trace_propagation_headers())
+        job.meta = {**job.meta, "_sentry_trace_headers": headers}
 
 
 def _trace_job(job: JobModel, queue: Queue) -> AbstractContextManager[None]:

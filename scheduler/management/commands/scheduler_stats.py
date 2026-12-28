@@ -13,6 +13,7 @@ ANSI_RESET = "\033[0m"
 
 COLUMNS = {
     "scheduled_jobs": "Scheduled",
+    "deferred_jobs": "Deferred",
     "queued_jobs": "Queued",
     "started_jobs": "Active",
     "finished_jobs": "Finished",

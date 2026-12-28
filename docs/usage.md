@@ -96,6 +96,57 @@ the same `connection` here.
     - Avoid waiting inside a job. If all workers are waiting, none is left to run the jobs they wait for.
     - Inside `transaction.atomic()`, the job can't see what you haven't committed yet.
 
+### Running jobs in sequence
+
+```python
+from scheduler import chain, step
+
+jobs = chain(step(load_data), step(clean_data, "eu"), step(send_report, to="ops"), queue="default")
+```
+
+Each job starts once the one before has succeeded. Other keyword arguments, such as `timeout` or `retry`, apply to every job and are the
+same as for `queue.create_and_enqueue_job`.
+
+For anything more than a simple chain, use `depends_on`, with a job or a list of jobs that have to succeed first:
+
+```python
+from scheduler.helpers.queues import get_queue
+
+queue = get_queue("default")
+load = load_data.delay()
+clean = queue.create_and_enqueue_job(clean_data, depends_on=load)
+queue.create_and_enqueue_job(notify, depends_on=[load, clean], allow_failure=True)
+```
+
+With `allow_failure=True`, the job starts once the others are done, even if they failed. Until then a job is `deferred`: it is listed
+under "Deferred Jobs" on the queues page, and its page links to the jobs it waits for.
+
+What happens to a waiting job if an earlier one doesn't succeed:
+
+| The earlier job                                 | Waiting job                                             | With `allow_failure=True` |
+|-------------------------------------------------|---------------------------------------------------------|---------------------------|
+| Fails with [retries](#retrying-failed-jobs) left | Keeps waiting                                           | Keeps waiting             |
+| Fails for good, or is stopped                   | Keeps waiting, and starts if it is requeued and succeeds | Starts                    |
+| Is canceled before it ran                       | Is canceled, and so are the jobs waiting for it         | Starts                    |
+| Is deleted, or its queue is emptied             | Is canceled, and so are the jobs waiting for it         | Starts                    |
+
+- Results are not passed on. A job can read them, using the names in `depends_on`:
+  ```python
+  from scheduler.redis_models import Result
+  from scheduler.worker import get_current_job
+
+
+  def clean_data(region):
+      load_name = get_current_job().depends_on[0]
+      loaded = Result.fetch_latest(get_queue("default").connection, load_name).return_value
+  ```
+  The earlier job's `result_ttl` (10 minutes by default) has to outlast the wait.
+- The jobs can be on different queues, as long as these use the same broker.
+- `depends_on` can't be combined with `when`. It raises `NoSuchJobError` for a job that no longer exists, including a finished one whose
+  `result_ttl` has passed, and `InvalidJobOperation` for one that was canceled.
+- On a queue with `ASYNC=False`, each job runs as soon as the ones before it are done.
+- Upgrade every worker before using this. Older ones don't start the waiting jobs.
+
 ### Reading a job's result without waiting
 
 ```python

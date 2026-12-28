@@ -48,7 +48,7 @@ or the address of your load balancer.
 | Metric                                    | Type    | Labels             | Meaning                                                            |
 |-------------------------------------------|---------|--------------------|--------------------------------------------------------------------|
 | `scheduler_queue_up`                      | gauge   | `queue`            | 1 if the queue's broker could be reached, else 0                   |
-| `scheduler_jobs`                          | gauge   | `queue`, `status`  | Jobs that are `queued`, `scheduled`, `active`, `finished`, `failed` or `canceled` |
+| `scheduler_jobs`                          | gauge   | `queue`, `status`  | Jobs that are `queued`, `scheduled`, `active`, `finished`, `failed`, `canceled` or `deferred` |
 | `scheduler_oldest_queued_job_age_seconds` | gauge   | `queue`            | How long the next job to run has been waiting, 0 if none is        |
 | `scheduler_queue_workers`                 | gauge   | `queue`            | Workers listening to the queue                                     |
 | `scheduler_workers`                       | gauge   | `state`            | Workers by state, such as `idle`, `busy` or `suspended`            |

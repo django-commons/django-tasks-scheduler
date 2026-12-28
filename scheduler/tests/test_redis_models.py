@@ -490,7 +490,9 @@ class TestQueueRegistryCounts(SchedulerBaseCase):
             counts = queue.registry_counts()
 
         pipeline.assert_called_once()
-        self.assertEqual({"queued": 1, "failed": 1, "finished": 0, "active": 0, "scheduled": 0, "canceled": 0}, counts)
+        self.assertEqual(
+            {"queued": 1, "failed": 1, "finished": 0, "active": 0, "scheduled": 0, "canceled": 0, "deferred": 0}, counts
+        )
         self.assertEqual(2, queue.count)
 
 
@@ -576,7 +578,7 @@ class TestOutcomeIsSavedAtOnce(SchedulerBaseCase):
         with patch.object(pipeline_cls, "execute", spy):
             save_outcome(queue, job)
 
-        self.assertEqual([(status.value, 1)], seen)
+        self.assertEqual({("started", 0), (status.value, 1)}, set(seen))
         self.assertFalse(queue.active_job_registry.exists(queue.connection, job.name))
 
     def test_success(self):

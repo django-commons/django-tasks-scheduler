@@ -130,7 +130,9 @@ class TestMetricsPage(MetricsTestCase):
         samples = self.scrape()
 
         counts = {status: samples["scheduler_jobs", "default", status] for status in Queue.REGISTRIES}
-        self.assertEqual({"queued": 2, "scheduled": 1, "canceled": 1, "failed": 1, "finished": 1, "active": 0}, counts)
+        self.assertEqual(
+            {"queued": 2, "scheduled": 1, "canceled": 1, "failed": 1, "finished": 1, "active": 0, "deferred": 0}, counts
+        )
         self.assertEqual(0, samples["scheduler_jobs", "low", "queued"])
         self.assertEqual(1, samples["scheduler_queue_up", "default"])
 

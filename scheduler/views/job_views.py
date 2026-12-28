@@ -40,9 +40,12 @@ def job_detail(request: HttpRequest, job_name: str) -> HttpResponse:
     except AttributeError:
         last_result = None
 
+    waiting_on, dependents = queue.related_job_names(job.name)
     context_data = {
         **admin.site.each_context(request),
         "job": job,
+        "waiting_on": waiting_on,
+        "dependents": dependents,
         "last_result": last_result,
         "results": Result.all(connection=queue.connection, parent=job.name),
         "queue": queue,

@@ -95,7 +95,7 @@ One `Task` model (`scheduler/models/task.py`) with a `task_type` discriminator (
 3. **Worker** (`scheduler/worker/worker.py`) blocks on the queued registries (`BZPOPMIN`), forks a child per
    job by default, and monitors it. `SimpleWorker`/`--fork-job-execution false` runs in-process.
 4. **Redis models** (`scheduler/redis_models/`) mirror all execution state: `JobModel` (hash),
-   `WorkerModel` (hash), the six per-queue registries (sorted sets), `Result` (stream), and the locks.
+   `WorkerModel` (hash), the seven per-queue registries (sorted sets), `Result` (stream), and the locks.
 
 ### Key abstractions
 
@@ -126,6 +126,8 @@ These encode fixes that are easy to undo by accident; the surrounding comments e
   read-modify-write.
 - A failed job with retries left goes back to the queue under the same name, in one transaction (`Queue._save_retry`), so a task
   never looks like it has no pending job. Failure callbacks must check `Queue.will_retry` first: they schedule the successor.
+- Whatever ends a job for good - finishing, canceling, deleting - goes through `Queue._end_jobs`, which releases or cancels the jobs
+  waiting for it in the same transaction. A job is `DEFERRED` exactly as long as its `waiting_on` set exists.
 - The worker closes Django DB connections before every fork and after any maintenance pass that ran ORM
   code (`scheduler/helpers/db.py` explains what a shared TLS socket does to a forked child).
 - Broker round trips are deliberately batched — registry counts, existence checks, per-task job indexes,

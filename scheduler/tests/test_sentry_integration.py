@@ -2,6 +2,7 @@ import importlib
 import unittest
 from typing import Any
 
+from scheduler import chain, step
 from scheduler.helpers.queues import Queue, get_queue
 from scheduler.management.commands.scheduler_worker import register_sentry
 from scheduler.redis_models import JobModel, JobStatus
@@ -94,6 +95,7 @@ class SentryIntegrationTest(SchedulerBaseCase):
             (Worker, "worker_perform_job"),
             (Worker, "handle_exception"),
             (Queue, "enqueue_job"),
+            (Queue, "_prepare_new_job"),
         ):
             self.addCleanup(setattr, cls, name, getattr(cls, name))
         self.addCleanup(sentry_integrations._processed_integrations.discard, "rq")
@@ -172,6 +174,17 @@ class SentryIntegrationTest(SchedulerBaseCase):
         trace_ids = {trace["name"]: trace["trace_id"] for trace in self.transport.traces()}
         self.assertEqual({"enqueuing", TEST_JOB}, set(trace_ids))
         self.assertEqual(trace_ids["enqueuing"], trace_ids[TEST_JOB])
+
+    def test_the_jobs_of_a_chain_continue_the_trace_they_were_enqueued_in(self) -> None:
+        start = sentry_sdk.start_span if SENTRY_SDK_MAJOR >= 3 else sentry_sdk.start_transaction
+        with start(name="enqueuing"):
+            chain(step(test_job), step(test_job))
+
+        self._run_worker()
+
+        traces = self.transport.traces()
+        self.assertEqual(3, len(traces))
+        self.assertEqual(1, len({trace["trace_id"] for trace in traces}))
 
     def test_enqueuing_leaves_the_callers_meta_alone(self) -> None:
         """`@job(meta=...)` passes the same dict on every `delay()`, so headers added to it reach later jobs."""

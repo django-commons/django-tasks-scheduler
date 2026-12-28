@@ -118,6 +118,27 @@
                 </div>
             </div>
         </fieldset>
+        {% if waiting_on or dependents %}
+            <fieldset class="module aligned">
+                <h2 class="fieldset-heading">Sequence</h2>
+                {% if waiting_on %}
+                    <div class="form-row">
+                        <label>Waits for:</label>
+                        <div class="readonly">
+                            {% for name in waiting_on %}<a href="{% url 'job_details' name %}">{{ name }}</a><br>{% endfor %}
+                        </div>
+                    </div>
+                {% endif %}
+                {% if dependents %}
+                    <div class="form-row">
+                        <label>Jobs waiting for it:</label>
+                        <div class="readonly">
+                            {% for name in dependents %}<a href="{% url 'job_details' name %}">{{ name }}</a><br>{% endfor %}
+                        </div>
+                    </div>
+                {% endif %}
+            </fieldset>
+        {% endif %}
         <fieldset class="module aligned">
             <h2 class="fieldset-heading">Last result</h2>
             <div class="flex-container form-multiline">
@@ -157,7 +178,7 @@
             <div class="deletelink-box">
                 <a href="{% url 'job_detail_action' job.name 'delete' %}" class="deletelink">Delete</a>
             </div>
-            {% if job.is_started %}
+            {% if job.is_started or job.is_deferred %}
                 <div class="deletelink-box">
                     <form method='POST' action="{% url 'job_detail_action' job.name 'cancel' %}">
                         {% csrf_token %}

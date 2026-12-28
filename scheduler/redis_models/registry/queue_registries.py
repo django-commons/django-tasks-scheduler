@@ -26,15 +26,10 @@ class QueuedJobRegistry(JobNamesRegistry):
             connection.zrem(self._key, *missing_names)
 
     def empty(self, connection: ConnectionType) -> None:
-        while True:
-            job_names = self.all(connection, 0, 999)
-            if not job_names:
-                return
-            with connection.pipeline() as pipe:
-                for job_name in job_names:
-                    self.delete(connection=pipe, job_name=job_name)
-                JobModel.delete_many(job_names, connection=pipe)
-                pipe.execute()
+        """Deletes the jobs that are in the queue now. Jobs released because of that stay in it."""
+        from scheduler.helpers.queues import Queue
+
+        Queue(connection=connection, name=self.name).purge_jobs(self.all(connection))
 
 
 class UnstartedJobRegistry(JobNamesRegistry):
@@ -72,6 +67,17 @@ class FailedJobRegistry(JobNamesRegistry):
 
 class CanceledJobRegistry(JobNamesRegistry):
     _element_key_template: ClassVar[str] = ":registry:{}:canceled_jobs"
+
+    def cleanup(self, connection: ConnectionType, timestamp: float | None = None) -> None:
+        """This method is only here to prevent errors because this method is automatically called by `count()`
+        and `all()` methods implemented in JobIdsRegistry."""
+        pass
+
+
+class DeferredJobRegistry(JobNamesRegistry):
+    """Jobs waiting for other jobs, scored by when they were created."""
+
+    _element_key_template: ClassVar[str] = ":registry:{}:deferred_jobs"
 
     def cleanup(self, connection: ConnectionType, timestamp: float | None = None) -> None:
         """This method is only here to prevent errors because this method is automatically called by `count()`

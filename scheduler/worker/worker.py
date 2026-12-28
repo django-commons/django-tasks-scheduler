@@ -36,7 +36,6 @@ from scheduler.types import (
     ResponseErrorTypes,
     Self,
     TimeoutErrorTypes,
-    WatchErrorTypes,
 )
 
 from ..helpers.db import close_db_connections
@@ -785,33 +784,24 @@ class Worker:
         It will remove the job from the `active_job_registry`, adding it to the `SuccessfulJobRegistry`,
         and run a few maintenance tasks including:
             - Resting the current job name
-            - Enqueue dependents
+            - Enqueueing the jobs that were waiting for it
             - Incrementing the job count and working time
             - Handling of the job successful execution
-
-        Runs within a loop with the `watch` method so that protects interactions with dependents keys.
 
         :param job: The job that was successful.
         :param queue: The queue
         """
         self.log(DEBUG, f"Handling successful execution of job {job.name}")
-        while True:
-            try:
-                connection = self.connection
-                queue.job_handle_success(
-                    job, result=return_value, job_info_ttl=job.job_info_ttl, result_ttl=job.success_ttl
-                )
-                self._model.current_job_name = None
-                self._model.successful_job_count += 1
-                self._model.completed_jobs += 1
-                if job.started_at is not None and job.ended_at is not None:
-                    self._model.total_working_time_ms += (job.ended_at - job.started_at).total_seconds() * 1000
-                self._model.save(connection=connection)
-                job.expire(job.success_ttl, connection=connection)
-                self.log(DEBUG, f"Finished handling successful execution of job {job.name}")
-                break
-            except WatchErrorTypes:
-                continue
+        connection = self.connection
+        queue.job_handle_success(job, result=return_value, job_info_ttl=job.job_info_ttl, result_ttl=job.success_ttl)
+        self._model.current_job_name = None
+        self._model.successful_job_count += 1
+        self._model.completed_jobs += 1
+        if job.started_at is not None and job.ended_at is not None:
+            self._model.total_working_time_ms += (job.ended_at - job.started_at).total_seconds() * 1000
+        self._model.save(connection=connection)
+        job.expire(job.success_ttl, connection=connection)
+        self.log(DEBUG, f"Finished handling successful execution of job {job.name}")
 
     def worker_perform_job(self, job: JobModel, queue: Queue) -> bool:
         """Performs the actual work of a job.
