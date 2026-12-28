@@ -101,10 +101,27 @@ def stats_json(request: HttpRequest) -> JsonResponse | HttpResponseNotFound:
     return HttpResponseNotFound()
 
 
+def _queue_address(queue_name: str) -> dict[str, Any]:
+    """Returns where the queue's broker is, leaving out credentials."""
+    connection_kwargs = get_queue(queue_name).connection.connection_pool.connection_kwargs
+    config = settings.get_queue_configuration(queue_name)
+    return {
+        # A Unix socket has a path instead of a host, and the host behind sentinels is only known by its master name.
+        "host": config.MASTER_NAME
+        if config.SENTINELS
+        else connection_kwargs.get("path") or connection_kwargs.get("host"),
+        "port": None if config.SENTINELS else connection_kwargs.get("port"),
+        "db": connection_kwargs.get("db"),
+    }
+
+
 @never_cache
 @staff_member_required
 def stats(request: HttpRequest) -> HttpResponse:
-    context_data = {**admin.site.each_context(request), **get_statistics(run_maintenance_tasks=True)}
+    statistics = get_statistics(run_maintenance_tasks=True)
+    for queue_data in statistics["queues"]:
+        queue_data["address"] = _queue_address(queue_data["name"])
+    context_data = {**admin.site.each_context(request), **statistics}
     return render(request, "admin/scheduler/stats.html", context_data)
 
 
@@ -136,8 +153,6 @@ def get_statistics(run_maintenance_tasks: bool = False) -> dict[str, list[dict[s
     for queue_name in queue_names:
         try:
             queue = get_queue(queue_name, fail_fast=True)
-            connection_kwargs = queue.connection.connection_pool.connection_kwargs
-
             if run_maintenance_tasks:
                 queue.clean_registries()
 
@@ -152,10 +167,6 @@ def get_statistics(run_maintenance_tasks: bool = False) -> dict[str, list[dict[s
                 oldest_job_timestamp = last_job.enqueued_at.isoformat()
             else:
                 oldest_job_timestamp = None
-
-            # parse_class and connection_pool are not needed and not JSON serializable
-            connection_kwargs.pop("parser_class", None)
-            connection_kwargs.pop("connection_pool", None)
 
             counts = queue.registry_counts()
             queue_data = QueueData(

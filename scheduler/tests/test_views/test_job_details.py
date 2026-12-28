@@ -7,12 +7,13 @@ from django.urls import reverse
 from scheduler.helpers.queues import get_queue
 from scheduler.models import TaskType
 from scheduler.redis_models import JobModel, WorkerModel
+from scheduler.settings import SCHEDULER_CONFIG
 from scheduler.tests import conf
 from scheduler.tests.jobs import failing_job, test_job
 from scheduler.tests.test_task_types.test_task_model import assert_response_has_msg
 from scheduler.tests.test_views.base import BaseTestCase
 from scheduler.tests.testtools import _get_task_scheduled_job_from_registry, assert_message_in_response, task_factory
-from scheduler.types import QueueConfiguration
+from scheduler.types import Broker, QueueConfiguration
 from scheduler.worker import create_worker
 
 
@@ -45,6 +46,36 @@ class TestViewJobDetails(BaseTestCase):
         job.prepare_for_execution("worker", queue.active_job_registry, connection=queue.connection)
 
         self.assertContains(self.client.get(url), cancel_url)
+
+    def test_queues_page_shows_where_each_queue_is(self):
+        """#446"""
+        queues = {
+            "host": QueueConfiguration(HOST="broker.example", PORT=6400, DB=3, PASSWORD="hidden-password"),
+            "url": QueueConfiguration(URL="redis://user:hidden-password@url.example:6401/4"),
+            "socket": QueueConfiguration(UNIX_SOCKET_PATH="/run/broker.sock", DB=5),
+            "sentinel": QueueConfiguration(SENTINELS=[("localhost", 1)], MASTER_NAME="the-master", DB=6),
+        }
+        statistics = {"queues": [{"name": name} for name in queues]}
+        with (
+            patch("scheduler.settings._QUEUES", queues),
+            patch.object(SCHEDULER_CONFIG, "BROKER", Broker.REDIS),
+            patch("scheduler.views.queue_views.get_statistics", return_value=statistics),
+        ):
+            res = self.client.get(reverse("queues_home"))
+
+        addresses = [tuple(queue["address"].values()) for queue in res.context["queues"]]
+        self.assertEqual(
+            [
+                ("broker.example", 6400, 3),
+                ("url.example", 6401, 4),
+                ("/run/broker.sock", None, 5),
+                ("the-master", None, 6),
+            ],
+            addresses,
+        )
+        self.assertContains(res, "<td>broker.example</td>")
+        self.assertContains(res, "<td>6400</td>")
+        self.assertNotContains(res, "hidden-password")
 
     def test_scheduled_job_details(self):
         """Job data is displayed properly"""
