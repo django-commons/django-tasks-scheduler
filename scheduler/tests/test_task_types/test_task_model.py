@@ -1,3 +1,4 @@
+import time
 import zoneinfo
 from datetime import datetime, timedelta
 from unittest.mock import patch
@@ -511,3 +512,90 @@ class BaseTestCases:
             task = task_factory(self.task_type, result_ttl=500)
             entry = _get_task_scheduled_job_from_registry(task)
             self.assertEqual(entry.success_ttl, 500)
+
+
+class TestEditScheduledTask(SchedulerBaseCase):
+    """Saving a changed task replaces its pending job, which holds the old settings (#442)."""
+
+    def _edit(self, task: Task, **changes) -> Task:
+        task = Task.objects.get(id=task.id)
+        for field, value in changes.items():
+            setattr(task, field, value)
+        task.save()
+        return Task.objects.get(id=task.id)
+
+    def _assert_replaced(self, old: Task, new: Task) -> None:
+        self.assertNotEqual(old.job_name, new.job_name)
+        self.assertEqual(
+            [], [n for n in old.rqueue.scheduled_job_registry.all(old.rqueue.connection) if n == old.job_name]
+        )
+        self.assertEqual([new.job_name], new.rqueue.scheduled_job_registry.all(new.rqueue.connection))
+
+    def _due(self, task: Task):
+        return task.rqueue.scheduled_job_registry.get_scheduled_time(task.rqueue.connection, task.job_name)
+
+    def test_cron_string(self):
+        task = task_factory(TaskType.CRON, cron_string="0 9 * * *")
+        edited = self._edit(task, cron_string="30 17 * * *")
+        self._assert_replaced(task, edited)
+        self.assertEqual((17, 30), (self._due(edited).hour, self._due(edited).minute))
+
+    def test_scheduled_time(self):
+        task = task_factory(TaskType.ONCE)
+        edited = self._edit(task, scheduled_time=task.scheduled_time + timedelta(hours=3))
+        due = self._due(task)
+        self._assert_replaced(task, edited)
+        self.assertIsNone(due)
+        self.assertEqual(int(edited.scheduled_time.timestamp()), int(self._due(edited).timestamp()))
+
+    def test_queue(self):
+        task = task_factory(TaskType.CRON)
+        self._assert_replaced(task, self._edit(task, queue="test3"))
+
+    def test_timeout(self):
+        task = task_factory(TaskType.REPEATABLE)
+        edited = self._edit(task, timeout=77)
+        self._assert_replaced(task, edited)
+        self.assertEqual(77, JobModel.get(edited.job_name, connection=edited.rqueue.connection).timeout)
+
+    def test_disabling_removes_the_pending_job(self):
+        task = task_factory(TaskType.CRON)
+        edited = self._edit(task, enabled=False)
+        self.assertIsNone(edited.job_name)
+        self.assertEqual([], task.rqueue.scheduled_job_registry.all(task.rqueue.connection))
+
+    def test_unrelated_edit_keeps_the_pending_job(self):
+        for task_type in TaskType.values:
+            with self.subTest(task_type):
+                task = task_factory(task_type)
+                self.assertEqual(task.job_name, self._edit(task, name=f"renamed {task_type}").job_name)
+
+    def test_time_without_microseconds_is_not_a_change(self):
+        """The admin form posts the time back without its microseconds."""
+        task = task_factory(TaskType.ONCE)
+        edited = self._edit(task, scheduled_time=task.scheduled_time.replace(microsecond=0))
+        self.assertEqual(task.job_name, edited.job_name)
+
+    def test_fields_left_out_of_update_fields_are_not_a_change(self):
+        task = task_factory(TaskType.CRON)
+        stale = Task.objects.get(id=task.id)
+        stale.timeout = 77
+        stale.save(update_fields=["name"])
+        self.assertEqual(task.job_name, Task.objects.get(id=task.id).job_name)
+
+    def test_job_that_is_no_longer_waiting_for_its_time_is_kept(self):
+        for registry_name in ("queued", "active"):
+            with self.subTest(registry_name):
+                task = task_factory(TaskType.CRON)
+                queue = task.rqueue
+                queue.scheduled_job_registry.delete(queue.connection, task.job_name)
+                queue.get_registry(registry_name).add(queue.connection, task.job_name, time.time() + 100)
+                self.assertEqual(task.job_name, self._edit(task, cron_string="30 17 * * *").job_name)
+
+    def test_moving_off_a_queue_that_is_gone(self):
+        for queue_name in ("removed", "test"):  # no longer configured; unreachable
+            with self.subTest(queue_name):
+                task = task_factory(TaskType.CRON)
+                Task.objects.filter(id=task.id).update(queue=queue_name)
+                edited = self._edit(task, queue="test3")
+                self.assertTrue(edited.is_scheduled())

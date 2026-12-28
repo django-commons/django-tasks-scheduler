@@ -1,5 +1,5 @@
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Any, Optional, overload
 
@@ -21,8 +21,8 @@ from scheduler import settings
 from scheduler.helpers.callback import Callback
 from scheduler.helpers.queues import Queue, get_queue
 from scheduler.redis_models import JobModel
-from scheduler.settings import get_queue_names, logger
-from scheduler.types import TASK_TYPES, ConnectionType
+from scheduler.settings import QueueNotFoundError, get_queue_names, logger
+from scheduler.types import TASK_TYPES, ConnectionErrorTypes, ConnectionType
 
 from ..helpers import utils
 from .args import TaskArg, TaskKwarg
@@ -36,6 +36,20 @@ _SCHEDULING_FIELDS = ("job_name", "scheduled_time", "repeat")
 # are never edited through a form and a save may re-read them instead of writing back what the instance holds -
 # which, for an instance read before a run finished, is a stale job name and stale counters.
 _RUN_STATE_FIELDS = ("job_name", "successful_runs", "last_successful_run", "failed_runs", "last_failed_run")
+
+# Fields a job is created from: when an edit changes one of them, the task's pending job is out of date.
+_JOB_FIELDS = (
+    "enabled",
+    "task_type",
+    "queue",
+    "at_front",
+    "timeout",
+    "result_ttl",
+    "scheduled_time",
+    "cron_string",
+    "interval",
+    "interval_unit",
+)
 
 
 def _get_task_for_job(job: JobModel) -> Optional["Task"]:
@@ -381,34 +395,75 @@ class Task(models.Model):
         self.job_name = job.name
         return True
 
-    def _refresh_run_state(self) -> bool:
+    def _refresh_run_state(self) -> dict[str, Any] | None:
         """Re-read the fields the run machinery owns, so saving a stale instance cannot undo a finished run.
 
-        :returns: False if the task has no database row - it is unsaved, or was deleted underneath us.
+        :returns: The saved values of `_JOB_FIELDS`, read along with them. None if the task has no database row - it is
+            unsaved, or was deleted underneath us.
         """
         if self.pk is None:
-            return False
-        current = Task.objects.filter(pk=self.pk).values(*_RUN_STATE_FIELDS).first()
+            return None
+        current = Task.objects.filter(pk=self.pk).values(*_RUN_STATE_FIELDS, *_JOB_FIELDS).first()
         if current is None:
-            return False
-        for field_name, value in current.items():
-            setattr(self, field_name, value)
-        return True
+            return None
+        for field_name in _RUN_STATE_FIELDS:
+            setattr(self, field_name, current[field_name])
+        return {field_name: current[field_name] for field_name in _JOB_FIELDS}
+
+    def _outdated_job(
+        self, saved: dict[str, Any] | None, update_fields: Iterable[str] | None
+    ) -> tuple[str, str] | None:
+        """Returns the queue and name of the pending job, if the save about to happen makes it out of date.
+
+        Only a job still waiting for its time counts. One that is queued or running is due already: replacing it would
+        lose that run, and the next one is scheduled from the saved row anyway.
+
+        :param saved: The current values of `_JOB_FIELDS` in the database, None if the task has no row.
+        :param update_fields: The fields about to be written, None for all.
+        """
+        if saved is None or self.job_name is None:
+            return None
+        written = _JOB_FIELDS if update_fields is None else set(_JOB_FIELDS).intersection(update_fields)
+        if self.task_type == TaskType.CRON:  # its scheduled time is derived from the cron string
+            written = set(written) - {"scheduled_time"}
+        if all(_comparable(getattr(self, field)) == _comparable(saved[field]) for field in written):
+            return None
+        try:
+            queue = get_queue(saved["queue"])
+            if not queue.scheduled_job_registry.exists(queue.connection, self.job_name):
+                return None
+        except (QueueNotFoundError, *ConnectionErrorTypes) as e:
+            # The task may be moving off a queue that was removed or is down, which must not prevent the move.
+            logger.warning(f"Could not check job {self.job_name} on queue {saved['queue']}: {e}")
+            return None
+        return saved["queue"], self.job_name
 
     def save(self, **kwargs: Any) -> None:
         should_clean = kwargs.pop("clean", True)
         schedule_job = kwargs.pop("schedule_job", True)
         if should_clean:
             self.clean()
+        outdated_job = None
         if schedule_job:
-            self._refresh_run_state()
+            outdated_job = self._outdated_job(self._refresh_run_state(), kwargs.get("update_fields"))
         if update_fields := kwargs.get("update_fields"):
             kwargs["update_fields"] = set(update_fields).union({"updated_at"})
         super().save(**kwargs)
         # Schedule only once the row is written: a new task needs its id for the job, and a write that fails must not
         # leave a job behind. The scheduling fields get their own write, since `update_fields` may not include them;
         # a task that is already scheduled - the usual case - needs no second write.
-        if schedule_job and self._schedule():
+        if not schedule_job:
+            return
+        outdated_job_name = outdated_job[1] if outdated_job is not None else None
+        scheduled = self._schedule(exclude_job_name=outdated_job_name)
+        # Without a successor, only disabling the task removes its job: a schedule that has just come due must still run.
+        unscheduled = outdated_job is not None and not scheduled and not self.enabled
+        if unscheduled:
+            self.job_name = None
+        if outdated_job is not None and (scheduled or unscheduled):
+            queue_name, job_name = outdated_job
+            get_queue(queue_name).delete_job(job_name)
+        if scheduled or unscheduled:
             super().save(update_fields=(*_SCHEDULING_FIELDS, "updated_at"))
 
     def reschedule_if_needed(self) -> bool:
@@ -419,7 +474,7 @@ class Task(models.Model):
 
         :returns: True if a job was scheduled, False otherwise.
         """
-        if not self._refresh_run_state():  # deleted since it was read
+        if self._refresh_run_state() is None:  # deleted since it was read
             return False
         scheduled = self._schedule()
         if scheduled:
@@ -506,6 +561,11 @@ class Task(models.Model):
                 raise ValidationError(
                     {"scheduled_time": ValidationError(_("Scheduled time must be in the future"), code="invalid")}
                 )
+
+
+def _comparable(value: Any) -> Any:
+    """Drops a time's microseconds, which the admin form does not keep, so posting it back unchanged is no change."""
+    return value.replace(microsecond=0) if isinstance(value, datetime) else value
 
 
 @overload
