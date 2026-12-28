@@ -21,6 +21,7 @@ from scheduler import settings
 from scheduler.helpers.callback import Callback
 from scheduler.helpers.queues import Queue, get_queue
 from scheduler.redis_models import JobModel
+from scheduler.redis_models.job import generate_job_name
 from scheduler.settings import QueueNotFoundError, get_queue_names, logger
 from scheduler.types import TASK_TYPES, ConnectionErrorTypes, ConnectionType
 
@@ -258,10 +259,6 @@ class Task(models.Model):
         kwargs = self.callable_kwargs.all()
         return dict([kwarg.value() for kwarg in kwargs])
 
-    def _next_job_id(self) -> str:
-        addition = timezone.now().strftime("%Y%m%d%H%M%S%f")
-        return f"{self.queue}:{self.id}:{addition}"
-
     def _enqueue_args(self) -> dict[str, Any]:
         """Args for Queue.enqueue_call.
         Set all arguments for Queue.enqueue. Particularly:
@@ -276,7 +273,7 @@ class Task(models.Model):
             "scheduled_task_id": self.id,
             "on_success": Callback(success_callback),
             "on_failure": Callback(failure_callback),
-            "name": self._next_job_id(),
+            "name": generate_job_name(self.queue, self.id),
         }
         if self.at_front:
             res["at_front"] = self.at_front

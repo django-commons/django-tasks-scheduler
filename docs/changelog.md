@@ -6,6 +6,7 @@
 
 - Fix naive scheduled times running an hour early in winter #441
 - Editing or disabling a task now updates its pending job #442
+- Jobs created at the same moment no longer replace each other #443
 
 ## v4.5.1 🌈
 

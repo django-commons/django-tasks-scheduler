@@ -3,6 +3,7 @@ import dataclasses
 import inspect
 import math
 import pickle
+import secrets
 from collections.abc import Callable
 from datetime import datetime
 from enum import Enum
@@ -16,6 +17,8 @@ from scheduler.types import ConnectionType, FunctionReferenceType, Self
 
 from ..helpers.utils import current_timestamp
 from .registry.base_registry import JobNamesRegistry
+
+MAX_JOB_NAME_LENGTH = 128  # what `Task.job_name` holds
 
 
 class TimeoutFormatError(Exception):
@@ -289,8 +292,7 @@ class JobModel(HashModel):
         if name is not None and JobModel.exists(name, connection=connection):
             raise ValueError(f"Job with name {name} already exists")
         if name is None:
-            date_str = utils.utcnow().strftime("%Y%m%d%H%M%S%f")
-            name = f"{queue_name}:{scheduled_task_id or ''}:{date_str}"
+            name = generate_job_name(queue_name, scheduled_task_id)
 
         if inspect.ismethod(func):
             _func_name = func.__name__
@@ -335,6 +337,15 @@ class JobModel(HashModel):
         )
         model.save(connection=connection)
         return model
+
+
+def generate_job_name(queue_name: str, task_id: int | None = None) -> str:
+    """Returns a unique job name, starting with the queue's name and the time.
+
+    The time comes before the random part because jobs queued in the same second run in the order of their names.
+    """
+    suffix = f":{task_id or ''}:{utils.utcnow().strftime('%Y%m%d%H%M%S%f')}:{secrets.token_hex(4)}"
+    return queue_name[: MAX_JOB_NAME_LENGTH - len(suffix)] + suffix
 
 
 def _get_call_string(

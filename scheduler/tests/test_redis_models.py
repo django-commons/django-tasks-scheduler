@@ -10,6 +10,7 @@ from scheduler import settings
 from scheduler.helpers.callback import Callback
 from scheduler.helpers.queues import Queue, get_queue
 from scheduler.helpers.utils import current_timestamp
+from scheduler.models import Task, TaskType
 from scheduler.redis_models import (
     JobModel,
     JobNamesRegistry,
@@ -19,10 +20,11 @@ from scheduler.redis_models import (
     ResultType,
     SchedulerLock,
 )
+from scheduler.redis_models.job import generate_job_name
 from scheduler.redis_models.lock import QueueLock
 from scheduler.tests import conf  # noqa
 from scheduler.tests.jobs import failing_job, test_args_kwargs, test_job
-from scheduler.tests.testtools import SchedulerBaseCase
+from scheduler.tests.testtools import SchedulerBaseCase, task_factory
 from scheduler.worker import create_worker
 
 
@@ -489,3 +491,33 @@ class TestScheduleNaiveDatetime(SchedulerBaseCase):
 
     def test_summer(self):
         self.assertEqual(datetime(2027, 7, 15, 13, tzinfo=UTC), self._scheduled_time(datetime(2027, 7, 15, 9)))
+
+
+class TestGeneratedJobNames(SchedulerBaseCase):
+    """Generated names must differ even for jobs created at the same moment (#443)."""
+
+    def test_jobs_created_at_the_same_moment(self):
+        queue = get_queue("default")
+        with patch("scheduler.helpers.utils.utcnow", return_value=datetime(2027, 1, 1, tzinfo=UTC)):
+            jobs = [queue.create_and_enqueue_job(test_args_kwargs, args=(i,)) for i in range(20)]
+
+        self.assertEqual(20, len({job.name for job in jobs}))
+        self.assertEqual(20, queue.queued_job_registry.count(queue.connection))
+        self.assertEqual([(i,) for i in range(20)], [JobModel.get(j.name, queue.connection).args for j in jobs])
+
+    def test_task_runs_created_at_the_same_moment(self):
+        task = task_factory(TaskType.ONCE)
+        with (
+            patch("scheduler.helpers.utils.utcnow", return_value=datetime(2027, 1, 1, tzinfo=UTC)),
+            patch("scheduler.models.task.timezone.now", return_value=datetime(2027, 1, 1)),
+        ):
+            task.enqueue_to_run()
+            task.enqueue_to_run()
+
+        self.assertEqual(2, task.rqueue.queued_job_registry.count(task.rqueue.connection))
+
+    def test_name_fits_the_task_field_whatever_the_queue_name(self):
+        name = generate_job_name("q" * 255, 123456)
+
+        self.assertLessEqual(len(name), Task._meta.get_field("job_name").max_length)
+        self.assertIn(":123456:", name)
