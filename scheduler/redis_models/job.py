@@ -98,6 +98,10 @@ class JobModel(HashModel):
         return self.status == JobStatus.CANCELED
 
     @property
+    def is_started(self) -> bool:
+        return self.status == JobStatus.STARTED
+
+    @property
     def is_failed(self) -> bool:
         return self.status == JobStatus.FAILED
 

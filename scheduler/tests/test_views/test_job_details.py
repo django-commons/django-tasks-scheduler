@@ -34,6 +34,18 @@ class TestViewJobDetails(BaseTestCase):
         self.assertEqual(200, res.status_code)
         assert_response_has_msg(res, "Job bad_job_name does not exist, maybe its TTL has passed")
 
+    def test_cancel_button_is_shown_only_for_a_running_job(self):
+        """#445"""
+        queue = get_queue("default")
+        job = queue.create_and_enqueue_job(test_job)
+        cancel_url = reverse("job_detail_action", args=[job.name, "cancel"])
+        url = reverse("job_details", args=[job.name])
+        self.assertNotContains(self.client.get(url), cancel_url)
+
+        job.prepare_for_execution("worker", queue.active_job_registry, connection=queue.connection)
+
+        self.assertContains(self.client.get(url), cancel_url)
+
     def test_scheduled_job_details(self):
         """Job data is displayed properly"""
         task = task_factory(TaskType.ONCE, enabled=True)

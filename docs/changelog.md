@@ -8,6 +8,7 @@
 - Editing or disabling a task now updates its pending job #442
 - Jobs created at the same moment no longer replace each other #443
 - Job return values keep their type, such as `True` and `"5"` #444
+- Show the cancel button on a running job's page #445
 
 ## v4.5.1 🌈
 
