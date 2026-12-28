@@ -463,6 +463,8 @@ class Queue:
         self.active_job_registry.delete(connection=connection, job_name=job_name)
         self.canceled_job_registry.delete(connection=connection, job_name=job_name)
         self.queued_job_registry.delete(connection=connection, job_name=job_name)
+        # A deleted job's data is kept for a while, still marked as queued: it must not be taken for a lost job.
+        self.unstarted_job_registry.delete(connection=connection, job_name=job_name)
 
     def cancel_job(self, job_name: str) -> None:
         """Cancels the given job, which will prevent the job from ever running (or inspected).

@@ -102,6 +102,7 @@ class LostJobsTest(SchedulerBaseCase):
         self.queue.cancel_job(canceled.name)
         self.queue.delete_job(deleted.name)
 
+        self.assertEqual([], self._tracked())
         self.assertEqual([], self._maintain(1))
         self.assertEqual([], self._maintain(5000))
         self.assertEqual([], self._tracked())
