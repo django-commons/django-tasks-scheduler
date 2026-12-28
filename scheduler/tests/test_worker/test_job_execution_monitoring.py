@@ -6,19 +6,33 @@ broker, so the parent's copy never has one - the loop has nothing to measure the
 working time from but the fork itself.
 """
 
+import signal
 from datetime import timedelta
 from unittest import mock
 
+from django.core import mail
+from django.test import override_settings
+
+from scheduler.helpers.callback import Callback
 from scheduler.helpers.queues import get_queue
 from scheduler.helpers.timeouts import JobExecutionMonitorTimeoutException
 from scheduler.helpers.utils import utcnow
+from scheduler.models import TaskType
 from scheduler.redis_models import JobModel, JobStatus, WorkerModel
 from scheduler.tests import conf  # noqa: F401
 from scheduler.tests.jobs import long_job
-from scheduler.tests.testtools import SchedulerBaseCase
+from scheduler.tests.testtools import SchedulerBaseCase, task_factory
 from scheduler.worker import create_worker
 
 JOB_EXECUTION_PROCESS_PID = 424242
+
+
+def seen(exception):
+    pass
+
+
+def failure_callback_with_exc_info(job, connection, exc_type, exc_value, traceback):
+    seen(exc_value)
 
 
 class _Clock:
@@ -157,3 +171,46 @@ class JobExecutionMonitoringTest(SchedulerBaseCase):
         self._monitor(job, hangs_for=[30])
 
         self.assertEqual(12345, self._active_score(job))
+
+    def _monitor_dying_child(self, job: JobModel) -> None:
+        """Run the monitor loop against a child that is killed while running `job`."""
+        job_in_child = self._reload(job)
+        job_in_child.prepare_for_execution("worker", self.queue.active_job_registry, connection=self.queue.connection)
+        with mock.patch.object(
+            self.worker, "_wait_for_job_execution_process", return_value=(JOB_EXECUTION_PROCESS_PID, signal.SIGKILL)
+        ):
+            self.worker.monitor_job_execution_process(job, self.queue)
+
+    def test_a_dead_child_counts_as_a_failed_run_of_its_task(self):
+        """#450"""
+        task = task_factory(TaskType.CRON)
+        job = self._reload(JobModel.get(task.job_name, connection=self.queue.connection))
+        self.queue.scheduled_job_registry.delete(self.queue.connection, job.name)
+
+        with override_settings(ADMINS=["admin@example.com"]):
+            self._monitor_dying_child(job)
+
+        task.refresh_from_db()
+        self.assertEqual(1, task.failed_runs)
+        self.assertIsNotNone(task.last_failed_run)
+        self.assertEqual(1, len(mail.outbox))
+        self.assertNotEqual(job.name, task.job_name)
+        self.assertTrue(task.is_scheduled())
+        self.assertEqual(JobStatus.FAILED, self._reload(job).status)
+
+    def test_a_dead_child_calls_the_failure_callback_as_an_exception_would(self):
+        job = self.queue.create_and_enqueue_job(long_job, on_failure=Callback(failure_callback_with_exc_info))
+        with mock.patch("scheduler.tests.test_worker.test_job_execution_monitoring.seen") as seen_exceptions:
+            self._monitor_dying_child(job)
+
+        seen_exceptions.assert_called_once()
+        self.assertIn("signal 9", str(seen_exceptions.call_args.args[0]))
+
+    def test_a_failing_callback_does_not_stop_the_worker(self):
+        job = self.queue.create_and_enqueue_job(long_job, on_failure=Callback(failure_callback_with_exc_info))
+        with mock.patch(
+            "scheduler.tests.test_worker.test_job_execution_monitoring.seen", side_effect=ValueError("callback")
+        ):
+            self._monitor_dying_child(job)
+
+        self.assertEqual(JobStatus.FAILED, self._reload(job).status)

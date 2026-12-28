@@ -709,6 +709,13 @@ class Worker:
             exc_string = f"job-execution-process terminated unexpectedly; waitpid returned {ret_val}{signal_msg}; "
             self.log(WARNING, f"Moving job to {queue.name}/failed-job-registry ({exc_string})")
 
+            # The process died before it could call this itself. The callback is Django ORM for a scheduled task, and
+            # this process must not hold on to the connection it opens.
+            error = RuntimeError(exc_string)
+            try:
+                queue.run_failure_callback(job, type(error), error, None)
+            finally:
+                close_db_connections()
             self.handle_job_failure(job, queue=queue, exc_string=exc_string)
 
     def execute_job(self, job: JobModel, queue: Queue) -> None:

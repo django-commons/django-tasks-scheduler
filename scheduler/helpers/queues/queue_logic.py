@@ -157,13 +157,7 @@ class Queue:
             # no failure callback would drop it from the active registry in the sweep below without
             # recording it anywhere, leaving `status=STARTED` and nothing visible in the admin.
             if job.has_failure_callback:
-                logger.debug(f"Running failure callbacks for {job.name}")
-                try:
-                    job.call_failure_callback(job, self.connection, traceback.extract_stack())
-                except Exception:
-                    # One failing callback must not stop the worker, nor keep this job and the ones after it from
-                    # being moved: the job would still be here to stop the next worker too.
-                    logger.exception(f"Job {job.name}: error while executing failure callback")
+                self.run_failure_callback(job, traceback.extract_stack())
 
             logger.warning(f"Queue cleanup: Moving job to {self.failed_job_registry.key} (due to AbandonedJobError)")
             exc_string = f"Moved to {self.failed_job_registry.key}, due to AbandonedJobError, at {utcnow()}"
@@ -171,6 +165,18 @@ class Queue:
 
         for registry in self.REGISTRIES.values():
             getattr(self, registry).cleanup(connection=self.connection, timestamp=before_score)
+
+    def run_failure_callback(self, job: JobModel, *args: Any) -> None:
+        """Runs the failure callback of a job that did not get to do so itself, logging an error it raises.
+
+        A failing callback must not stop the worker, nor keep the job from being moved out of the active registry: it
+        would still be there to stop the next worker too.
+        """
+        logger.debug(f"Running failure callbacks for {job.name}")
+        try:
+            job.call_failure_callback(job, self.connection, *args)
+        except Exception:
+            logger.exception(f"Job {job.name}: error while executing failure callback")
 
     def first_queued_job_name(self) -> str | None:
         return self.queued_job_registry.get_first(self.connection)
