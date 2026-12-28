@@ -63,6 +63,11 @@ against Django 5.2, 6.0 and 6.1.
 Version lives in `pyproject.toml` and is what release-drafter tags; `publish.yml` builds from pyproject on
 a published release. `docs/changelog.md` is maintained by hand — add user-visible changes under `Unreleased`.
 
+### Specs
+
+Specs live under `notes/specs`; once implemented, they are under `notes/specs/implemented`. `notes/` is gitignored, so
+specs exist only locally.
+
 ## Architecture
 
 **django-tasks-scheduler** is a Django app providing an async task scheduler backed by Redis or Valkey.
