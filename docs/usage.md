@@ -313,13 +313,34 @@ python manage.py run_job -q {queue} -t {timeout} -r {result_ttl} {callable} {arg
 Create a worker to execute queued jobs on specific queues using:
 
 ```shell
-usage: manage.py scheduler_worker [-h] [--pid PIDFILE] [--name NAME] [--worker-ttl WORKER_TTL] [--fork-job-execution FORK_JOB_EXECUTION] [--sentry-dsn SENTRY_DSN] [--sentry-debug] [--sentry-ca-certs SENTRY_CA_CERTS] [--burst]
+usage: manage.py scheduler_worker [-h] [--workers WORKERS] [--pid PIDFILE] [--name NAME] [--worker-ttl WORKER_TTL] [--fork-job-execution FORK_JOB_EXECUTION] [--sentry-dsn SENTRY_DSN] [--sentry-debug] [--sentry-ca-certs SENTRY_CA_CERTS] [--burst]
                                   [--max-jobs MAX_JOBS] [--max-idle-time MAX_IDLE_TIME] [--without-scheduler] [--version] [-v {0,1,2,3}] [--settings SETTINGS] [--pythonpath PYTHONPATH] [--traceback] [--no-color] [--force-color]
                                   [--skip-checks]
                                   [queues ...]
 ```
 
 More information about the different parameters can be found in the [commands documentation](commands.md).
+
+### Running several workers with one command
+
+A worker runs one job at a time. To run four at once, for example in a container:
+
+```shell
+python manage.py scheduler_worker --workers 4 high default
+```
+
+- Each worker is a process of its own, listed separately in the admin. They are named `{name}.{number}.{generation}`, such as
+  `web.2.1`, where the name is `--name`, or else the hostname and process ID.
+- A worker that crashes is replaced after a second, and later if it keeps crashing. After 10 crashes in a row, each within a minute of
+  starting, it is given up. Once no workers are left, the command exits, with 1 if any was given up.
+- A worker that stops normally isn't replaced: when it is told to, or because of `--burst`, `--max-jobs` or `--max-idle-time`.
+- SIGTERM or Ctrl+C lets running jobs finish. A second one, at least a second later, stops them. Give the container enough time to
+  finish its jobs, such as with `docker stop --time` or Kubernetes' `terminationGracePeriodSeconds`.
+
+This needs a platform with `fork`, so not Windows, and a real broker rather than `fakeredis`.
+
+systemd remains the better choice on a server that already uses it, if you want to stop, restart or limit the resources of each worker
+separately.
 
 ### Running multiple workers as unix/linux services using systemd
 

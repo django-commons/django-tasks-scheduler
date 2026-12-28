@@ -10,6 +10,7 @@
   older ones leave the later jobs waiting
 - [Enqueue many jobs](usage.md#enqueueing-many-jobs) in few round trips with `enqueue_many` and `delay_many`
 - [Groups](usage.md#groups) track jobs enqueued together: progress, results, waiting and canceling
+- `scheduler_worker --workers N` [runs several workers](usage.md#running-several-workers-with-one-command) and replaces those that crash
 - `wait_for_result` waits for a job and returns its return value
 
 ### 🐛 Bug Fixes

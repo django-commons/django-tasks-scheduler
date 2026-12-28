@@ -5,12 +5,14 @@ from argparse import ArgumentParser, ArgumentTypeError
 from typing import Any
 
 import click
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 from scheduler.helpers.db import close_db_connections
-from scheduler.settings import logger
-from scheduler.types import ConnectionErrorTypes
-from scheduler.worker import create_worker
+from scheduler.settings import SCHEDULER_CONFIG, logger
+from scheduler.types import Broker, ConnectionErrorTypes
+from scheduler.worker import create_worker, pool
+from scheduler.worker.pool import WorkerPool
+from scheduler.worker.worker import StopReason
 
 VERBOSITY_TO_LOG_LEVEL = {
     0: logging.CRITICAL,
@@ -106,6 +108,14 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         parser.add_argument(
+            "--workers",
+            action="store",
+            type=int,
+            dest="workers",
+            default=1,
+            help="Number of workers to run, each in its own process (default: 1)",
+        )
+        parser.add_argument(
             "--pid", action="store", dest="pidfile", default=None, help="file to write the worker`s pid into"
         )
         parser.add_argument("--name", action="store", dest="name", default=None, help="Name of the worker")
@@ -134,7 +144,22 @@ class Command(BaseCommand):
         self._add_sentry_args(parser)
         self._add_work_args(parser)
 
+    @staticmethod
+    def _check_number_of_workers(workers: int) -> None:
+        if workers < 1:
+            raise CommandError(f"--workers must be at least 1, got {workers}")
+        if workers == 1:
+            return
+        if SCHEDULER_CONFIG.BROKER == Broker.FAKEREDIS:
+            raise CommandError(
+                "--workers above 1 does not work with fakeredis: its data is not shared between processes"
+            )
+        if not pool.can_fork():
+            raise CommandError("--workers above 1 needs `os.fork`, which this platform does not have")
+
     def handle(self, **options: Any) -> None:
+        workers: int = options.pop("workers", 1)
+        self._check_number_of_workers(workers)
         queues = options.pop("queues", [])
         if not queues:
             queues = [
@@ -154,9 +179,8 @@ class Command(BaseCommand):
         if init_options.get("worker_ttl") is None:  # not given: the worker uses SCHEDULER_CONFIG.DEFAULT_WORKER_TTL
             init_options.pop("worker_ttl", None)
 
-        try:
-            # Instantiate a worker
-            w = create_worker(*queues, **init_options)
+        def run_worker(name: str | None) -> StopReason | None:
+            w = create_worker(*queues, **{**init_options, "name": name})
 
             # Close any opened DB connection before any fork. The worker closes them again
             # before each fork, so an ORM call made while working cannot reach a child.
@@ -171,6 +195,16 @@ class Command(BaseCommand):
             max_jobs: int | None = options.get("max_jobs", None)
             max_idle_time: int | None = options.get("max_idle_time", None)
             w.work(max_jobs=max_jobs, max_idle_time=max_idle_time)
+            return w.stop_reason
+
+        name: str | None = init_options.pop("name", None)
+        try:
+            if workers == 1:
+                run_worker(name)
+                return
+            exit_code = WorkerPool(queues, workers, run_worker, name).run()
         except ConnectionErrorTypes as e:
             click.echo(str(e), err=True)
             sys.exit(1)
+        if exit_code != 0:
+            sys.exit(exit_code)

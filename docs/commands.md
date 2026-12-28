@@ -8,7 +8,7 @@ If no queues are specified, will run on default queue only.
 All queues must have the same redis settings on `SCHEDULER_QUEUES`.
 
 ```shell
-usage: manage.py scheduler_worker [-h] [--pid PIDFILE] [--name NAME] [--worker-ttl WORKER_TTL]
+usage: manage.py scheduler_worker [-h] [--workers WORKERS] [--pid PIDFILE] [--name NAME] [--worker-ttl WORKER_TTL]
                                   [--fork-job-execution FORK_JOB_EXECUTION] [--sentry-dsn SENTRY_DSN] [--sentry-debug]
                                   [--sentry-ca-certs SENTRY_CA_CERTS] [--burst] [--max-jobs MAX_JOBS]
                                   [--max-idle-time MAX_IDLE_TIME] [--without-scheduler] [--version] [-v {0,1,2,3}]
@@ -21,6 +21,7 @@ positional arguments:
 
 options:
   -h, --help            show this help message and exit
+  --workers WORKERS     Number of workers to run, each in its own process (default: 1)
   --pid PIDFILE         file to write the worker`s pid into
   --name NAME           Name of the worker
   --worker-ttl WORKER_TTL
@@ -50,7 +51,9 @@ options:
   --skip-checks         Skip system checks.
 ```
 
-
+With `--workers` above 1, workers that crash are replaced, `--name` is what their names start with, `--pid` holds the process ID of the
+command itself, and limits such as `--max-jobs` apply to each worker. The command exits with 1 if a worker kept crashing, 0
+otherwise. See [running several workers with one command](usage.md#running-several-workers-with-one-command).
 
 ## `export` - Export scheduled tasks
 

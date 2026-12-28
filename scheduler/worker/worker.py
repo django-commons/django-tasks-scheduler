@@ -94,6 +94,16 @@ class DequeueStrategy(str, Enum):
     RANDOM = "random"
 
 
+class StopReason(str, Enum):
+    """Why a worker stopped."""
+
+    REQUESTED = "requested"  # by a signal or a command
+    BURST_DONE = "burst_done"
+    MAX_JOBS = "max_jobs"
+    MAX_IDLE_TIME = "max_idle_time"
+    ERROR = "error"
+
+
 class Worker:
     queue_class = Queue
 
@@ -138,6 +148,7 @@ class Worker:
         self._dequeue_strategy = dequeue_strategy
         self.with_scheduler = with_scheduler
         self.burst = burst
+        self.stop_reason: StopReason | None = None  # None until it has stopped
         if model is None:
             self._validate_name_uniqueness()
             self._model = WorkerModel(
@@ -239,6 +250,7 @@ class Worker:
 
                 if self._model.shutdown_requested_date:
                     self.log(INFO, "stopping on request")
+                    self.stop_reason = StopReason.REQUESTED
                     break
 
                 timeout = None if self.burst else (self.worker_ttl - 15)
@@ -246,9 +258,11 @@ class Worker:
                 if job is None or queue is None:
                     if self.burst:
                         self.log(INFO, "done, quitting")
+                        self.stop_reason = StopReason.BURST_DONE
                         break
                     elif max_idle_time is not None:
                         self.log(INFO, f"idle for {max_idle_time} seconds, quitting")
+                        self.stop_reason = StopReason.MAX_IDLE_TIME
                         break
                     continue
 
@@ -259,16 +273,21 @@ class Worker:
                 self._model.heartbeat(self.connection)
                 if max_jobs is not None and self._model.completed_jobs >= max_jobs:
                     self.log(INFO, f"finished executing {self._model.completed_jobs} jobs, quitting")
+                    self.stop_reason = StopReason.MAX_JOBS
                     break
             return self._model.completed_jobs > 0
 
         except TimeoutErrorTypes:
             self.log(ERROR, "Redis connection timeout, quitting...")
+            self.stop_reason = StopReason.ERROR
         except StopRequested:
             self.log(INFO, "Worker was requested to stop, quitting")
+            self.stop_reason = StopReason.REQUESTED
         except SystemExit:  # Cold shutdown detected
+            self.stop_reason = StopReason.REQUESTED
             raise
         except Exception:
+            self.stop_reason = StopReason.ERROR
             self.log(ERROR, "found an unhandled exception, quitting...", exc_info=True)
         finally:
             self.teardown()
@@ -497,7 +516,7 @@ class Worker:
         :raises SystemExit: SystemExit
         """
         # When a worker is run through a worker pool, it may receive duplicate signals.
-        # One is sent by the pool when it calls `pool.stop_worker()` and another is sent by the OS
+        # One is passed on by the pool (`WorkerPool._pass_on`) and another is sent by the OS
         # when a user hits Ctrl+C. In this case, if we receive the second signal within 1 second, we ignore it.
         shutdown_date = self._model.shutdown_requested_date
         if shutdown_date is not None and (utcnow() - shutdown_date) < timedelta(seconds=1):

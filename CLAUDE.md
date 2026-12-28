@@ -94,6 +94,8 @@ One `Task` model (`scheduler/models/task.py`) with a `task_type` discriminator (
    the queued registry. Queues whose lock it loses are dropped from its set.
 3. **Worker** (`scheduler/worker/worker.py`) blocks on the queued registries (`BZPOPMIN`), forks a child per
    job by default, and monitors it. `SimpleWorker`/`--fork-job-execution false` runs in-process.
+   `scheduler_worker --workers N` forks N of them from a supervisor (`scheduler/worker/pool.py`), which must stay free of threads,
+   jobs and ORM code so that it can fork replacements safely.
 4. **Redis models** (`scheduler/redis_models/`) mirror all execution state: `JobModel` (hash),
    `WorkerModel` (hash), the seven per-queue registries (sorted sets), `Result` (stream), and the locks.
 
