@@ -1,9 +1,12 @@
 import os
+import time
 from datetime import timedelta
 from unittest.mock import patch
 
 import time_machine
+from django.db import OperationalError
 from django.utils import timezone
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from scheduler.helpers.queues import Queue, get_queue
 from scheduler.helpers.utils import current_timestamp
@@ -13,7 +16,7 @@ from scheduler.settings import SCHEDULER_CONFIG, logger
 from scheduler.tests.jobs import test_job
 from scheduler.tests.testtools import SchedulerBaseCase, task_factory
 from scheduler.worker import WorkerScheduler, create_worker
-from scheduler.worker.scheduler import _reschedule_tasks
+from scheduler.worker.scheduler import SchedulerStatus, _reschedule_tasks
 
 
 class TestWorkerScheduler(SchedulerBaseCase):
@@ -258,3 +261,37 @@ class TestSchedulerLocks(SchedulerBaseCase):
         self._scheduler()
 
         self.assertEqual(os.getpid(), self.queue.scheduler_pid)
+
+
+class TestSchedulerThread(SchedulerBaseCase):
+    def _wait_until(self, condition) -> None:
+        deadline = time.monotonic() + 5
+        while not condition():
+            self.assertLess(time.monotonic(), deadline, "timed out")
+            time.sleep(0.02)
+
+    def test_an_error_does_not_end_the_thread(self):
+        """#454"""
+        scheduler = WorkerScheduler([get_queue("default")], worker_name="error", interval=0.05)
+        errors = [RedisConnectionError("broker"), OperationalError("database")]
+        passes = []
+
+        def reschedule(queue_names):
+            if errors:
+                raise errors.pop()
+            passes.append(queue_names)
+
+        with (
+            patch("scheduler.worker.scheduler._reschedule_tasks", side_effect=reschedule),
+            patch("scheduler.worker.scheduler.close_db_connections") as close_db_connections,
+        ):
+            scheduler.start()
+            try:
+                self._wait_until(lambda: passes or not scheduler._thread.is_alive())
+                self.assertTrue(scheduler._thread.is_alive())
+            finally:
+                scheduler.request_stop_and_wait()
+
+        self.assertEqual(["default"], passes[0])
+        self.assertEqual(2, close_db_connections.call_count)  # a broken connection is not used again
+        self.assertEqual(SchedulerStatus.STOPPED, scheduler.status)

@@ -16,6 +16,7 @@
 - Call the failure callback when a job's process dies #450
 - A finished job always has its result: both are saved together #451
 - Stopping a job no longer signals processes outside the worker #453
+- The scheduler keeps running after a broker or database error #454
 
 ## v4.5.1 🌈
 

@@ -6,12 +6,13 @@ from collections import defaultdict
 from collections.abc import Collection, Sequence
 from datetime import datetime
 from enum import Enum
-from logging import DEBUG, INFO, WARNING
+from logging import DEBUG, ERROR, INFO, WARNING
 from threading import Thread
 from typing import Any
 
 import django
 
+from scheduler.helpers.db import close_db_connections
 from scheduler.helpers.queues import Queue, get_queue
 from scheduler.helpers.queues.getters import get_queue_connection
 from scheduler.helpers.utils import current_timestamp, utcnow
@@ -157,11 +158,17 @@ class WorkerScheduler:
                 self.stop()
                 break
 
-            if self._should_reacquire_locks():
-                self._acquire_locks()
+            try:
+                if self._should_reacquire_locks():
+                    self._acquire_locks()
 
-            self.enqueue_scheduled_jobs()
-            self.heartbeat()
+                self.enqueue_scheduled_jobs()
+                self.heartbeat()
+            except Exception:
+                # Nothing would restart this thread while the worker keeps running jobs, so an error, such as the broker
+                # or the database being away for a moment, must not end it. Locks lost meanwhile are taken again later.
+                self.log(ERROR, f"Scheduling failed, trying again in {self.interval} seconds", exc_info=True)
+                close_db_connections()  # Django does not replace a broken connection by itself outside of a request
             time.sleep(self.interval)
 
     def enqueue_scheduled_jobs(self) -> None:
