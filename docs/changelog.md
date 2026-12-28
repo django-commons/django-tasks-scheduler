@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### ⚠️ Breaking Changes
+
+**Cron tasks now run in Django's `TIME_ZONE`, not in UTC. This moves the run times of existing tasks when you upgrade**, unless your
+`TIME_ZONE` is UTC or you set `USE_TZ=False`:
+
+| Settings                             | What changes                                                        |
+|--------------------------------------|---------------------------------------------------------------------|
+| `USE_TZ=True`, `TIME_ZONE` is UTC    | Nothing                                                             |
+| `USE_TZ=True`, any other `TIME_ZONE` | Cron strings are read in local time instead of UTC                  |
+| `USE_TZ=False`                       | Nothing, except that daily tasks no longer run twice in the hour that is repeated when the clocks go back |
+
+- To keep a task running at the same moment, rewrite its cron string in local time. For example, `0 14 * * *` becomes `0 9 * * *` in
+  New York in winter. It will follow daylight saving from then on.
+- If you haven't set `TIME_ZONE`, Django uses `America/Chicago`.
+- Runs that are already pending keep their old time, and the local time applies from the next one. So a daily task may run twice on the
+  first day, or leave a gap of more than 24 hours.
+- Cron strings in files exported earlier are read in local time too when you import them.
+
+See [time zones](usage.md#time-zones-and-clock-changes).
+
 ### 🚀 Features
 
 - [Prometheus metrics](metrics.md) for queues, jobs and workers

@@ -1,6 +1,6 @@
 import math
 from collections.abc import Callable, Iterable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Optional, overload
 
 import croniter
@@ -244,7 +244,7 @@ class Task(models.Model):
         null=True,
         help_text=mark_safe(
             """Define the schedule in a crontab like syntax.
-            Times are in UTC. Use <a href="https://crontab.guru/">crontab.guru</a> to create a cron string."""
+            Times are in the TIME_ZONE of your Django settings. Use <a href="https://crontab.guru/">crontab.guru</a> to create a cron string."""
         ),
     )
 
@@ -622,13 +622,22 @@ def _as_schedule_time(value: datetime | None) -> datetime | None:
 
 
 def get_next_cron_time(cron_string: str | None) -> datetime | None:
-    """Calculate the next scheduled time by creating a crontab object with a cron string"""
+    """Returns when a cron string is due next, reading it in Django's `TIME_ZONE`.
+
+    When the clocks go back, an hour is repeated. Only a cron string that runs every hour, or every few hours, runs in both.
+
+    :returns: The time in UTC, or a naive local time if `USE_TZ` is False
+    """
     if cron_string is None:
         return None
-    now = timezone.now()
-    itr = croniter.croniter(cron_string, now)
-    next_itr = itr.get_next(datetime)
-    return next_itr
+    # Not the current timezone, which `timezone.activate()` changes.
+    itr = croniter.croniter(cron_string, utils.utcnow().astimezone(timezone.get_default_timezone()))
+    runs_hourly = itr.expressions[1].startswith("*")
+    next_time: datetime = itr.get_next(datetime)
+    while next_time.fold == 1 and not runs_hourly:
+        next_time = itr.get_next(datetime)
+    # A naive time keeps its `fold`, so it still tells the two passes of the repeated hour apart.
+    return next_time.astimezone(UTC) if django_settings.USE_TZ else next_time.replace(tzinfo=None)
 
 
 def get_scheduled_task(task_type_str: str, task_id: int) -> Task:

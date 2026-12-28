@@ -251,7 +251,7 @@ It is possible to view list of executions of a task, as well as the details of a
 * Choose your **Queue**.
   The queues listed are defined in your app `settings.py` under `SCHEDULER_QUEUES`.
 * Enter the time the job is to be executed in the **Scheduled time** field, in Django's `TIME_ZONE`.
-  Cron strings are read in UTC, or in `TIME_ZONE` when `USE_TZ=False`.
+  Cron strings are read in `TIME_ZONE` too, see [time zones and clock changes](#time-zones-and-clock-changes).
 
 ![](media/add-scheduled-task.jpg)
 
@@ -270,6 +270,23 @@ It is possible to view list of executions of a task, as well as the details of a
   is scheduled then, so long retries can make a task skip runs. See [retrying failed jobs](#retrying-failed-jobs).
 
 Once you are done, click **Save** and your job will be persisted to django database.
+
+#### Time zones and clock changes
+
+Cron tasks run in the `TIME_ZONE` of your Django settings, whatever `USE_TZ` is, and follow daylight saving: `0 9 * * *` is always 09:00
+local time. If you haven't set `TIME_ZONE`, Django uses `America/Chicago`.
+
+On the days the clocks change:
+
+| Cron string                                                       | What happens                       |
+|-------------------------------------------------------------------|------------------------------------|
+| At a time that is skipped, such as `30 2 * * *` in New York       | Runs right after the gap, at 03:00 |
+| At a time that happens twice, such as `30 1 * * *` in New York    | Runs the first time only           |
+| Every hour or every few hours (the hour field starts with `*`)    | Runs in both of the repeated hours |
+
+A repeatable task doesn't follow the clock: "every 1 day" means every 24 hours. For the same local time every day, use a cron task.
+
+Time zone data comes from the system. Minimal Linux images may have none, in which case you need to install the `tzdata` package from PyPI.
 
 #### Editing a scheduled task
 
