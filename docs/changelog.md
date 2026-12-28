@@ -7,6 +7,7 @@
 - Fix naive scheduled times running an hour early in winter #441
 - Editing or disabling a task now updates its pending job #442
 - Jobs created at the same moment no longer replace each other #443
+- Job return values keep their type, such as `True` and `"5"` #444
 
 ## v4.5.1 🌈
 

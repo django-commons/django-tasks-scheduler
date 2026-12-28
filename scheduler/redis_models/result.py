@@ -1,4 +1,5 @@
 import dataclasses
+import json
 from collections.abc import Sequence
 from datetime import datetime
 from enum import Enum
@@ -16,6 +17,19 @@ class ResultType(Enum):
     STOPPED = "stopped"
 
 
+def _dump_return_value(value: Any) -> str:
+    """Serializes a return value as JSON - a string too - so it is read back as the type it was.
+
+    What JSON cannot represent becomes text, on its own or within a list or a dictionary.
+    """
+    try:
+        return json.dumps(value, default=str if isinstance(value, (list, tuple, dict)) else None)
+    except (TypeError, ValueError):
+        if isinstance(value, datetime):
+            return json.dumps(value.isoformat())
+        return json.dumps(str(value.value if isinstance(value, Enum) else value))
+
+
 @dataclasses.dataclass(slots=True, kw_only=True)
 class Result(StreamModel):
     parent: str
@@ -30,6 +44,13 @@ class Result(StreamModel):
     _list_key: ClassVar[str] = ":job-results:"
     _children_key_template: ClassVar[str] = ":job-results:{}:"
     _element_key_template: ClassVar[str] = ":job-results:{}"
+
+    def serialize(self, with_nones: bool = False) -> dict[str, str]:
+        # Without the return value, which the generic serialization would not keep the type of, or would fail on.
+        data = super(Result, dataclasses.replace(self, return_value=None)).serialize(with_nones=with_nones)
+        if self.return_value is not None:
+            data["return_value"] = _dump_return_value(self.return_value)
+        return data
 
     @classmethod
     def create(

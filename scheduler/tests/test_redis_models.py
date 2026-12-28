@@ -54,6 +54,37 @@ class TestResult(SchedulerBaseCase):
         )
         return Result._children_key_template.format(job_name)
 
+    def _round_trip(self, value):
+        connection = get_queue("default").connection
+        Result.create(connection, "job", "worker", ResultType.SUCCESSFUL, ttl=100, return_value=value)
+        return Result.fetch_latest(connection, "job").return_value
+
+    def test_return_value_keeps_its_type(self):
+        """#444"""
+        for value in (True, False, 0, 5, 1.5, "abc", "5", "null", "true", "", None, [1, "2", None], {"a": {"b": True}}):
+            with self.subTest(value=value):
+                res = self._round_trip(value)
+                self.assertEqual(value, res)
+                self.assertIs(type(value), type(res))
+
+    def test_return_value_that_json_cannot_represent__is_text(self):
+        when = datetime(2027, 1, 1, tzinfo=UTC)
+        self.assertEqual("2027-01-01T00:00:00+00:00", self._round_trip(when))
+        self.assertEqual("b'x'", self._round_trip(b"x"))
+        self.assertEqual([1, str(when)], self._round_trip((1, when)))
+        self.assertEqual({"at": str(when)}, self._round_trip({"at": when}))
+        self.assertEqual("{(1, 2): 3}", self._round_trip({(1, 2): 3}))
+
+    def test_return_value_saved_by_an_older_version(self):
+        connection = get_queue("default").connection
+        for raw, expected in (("abc", "abc"), ("5", 5), ("[1, 2]", [1, 2])):
+            with self.subTest(raw=raw):
+                Result.create(connection, "job", "worker", ResultType.SUCCESSFUL, ttl=100)
+                key = Result._children_key_template.format("job")
+                fields = connection.xrevrange(key, count=1)[0][1]
+                connection.xadd(key, {**fields, b"return_value": raw})
+                self.assertEqual(expected, Result.fetch_latest(connection, "job").return_value)
+
     def test_result_positive_ttl__expires_stream(self):
         # arrange
         queue = get_queue("default")
