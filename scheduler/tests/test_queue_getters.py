@@ -95,6 +95,29 @@ class TestGetConnectionFailFast(SchedulerBaseCase):
         self.assertLess(time.time() - start, 1.0)
 
 
+class TestGetConnectionUnixSocket(SchedulerBaseCase):
+    def test_credentials_and_client_options_are_used(self):
+        """#449"""
+        config = QueueConfiguration(
+            UNIX_SOCKET_PATH="/run/broker.sock",
+            DB=2,
+            USERNAME="user",
+            PASSWORD="secret",
+            CONNECTION_KWARGS={"socket_timeout": 3},
+        )
+        for broker in (Broker.REDIS, Broker.VALKEY):
+            for fail_fast in (False, True):
+                with (
+                    self.subTest(broker=broker, fail_fast=fail_fast),
+                    mock.patch.object(SCHEDULER_CONFIG, "BROKER", broker),
+                ):
+                    pool = _get_connection(config, fail_fast=fail_fast).connection_pool
+
+                    expected = {"path": "/run/broker.sock", "db": 2, "username": "user", "password": "secret"}
+                    self.assertLessEqual({**expected, "socket_timeout": 3}.items(), pool.connection_kwargs.items())
+                    pool.make_connection()
+
+
 class TestGetConnectionSentinel(SchedulerBaseCase):
     def test_sentinel_config__returns_a_client_of_the_configured_broker(self):
         config = QueueConfiguration(SENTINELS=[("localhost", 26736)], MASTER_NAME="mymaster", DB=0)

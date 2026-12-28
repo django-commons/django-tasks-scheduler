@@ -12,6 +12,7 @@
 - Show each queue's host, port and DB on the queues page #446
 - `scheduler_stats` shows failed and scheduled jobs #447
 - `@job` uses its `connection` argument #448
+- Unix socket queues use `USERNAME`, `PASSWORD` and `CONNECTION_KWARGS` #449
 
 ## v4.5.1 🌈
 

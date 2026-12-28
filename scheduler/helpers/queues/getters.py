@@ -42,7 +42,13 @@ def _get_connection(
     if config.URL:
         return broker_cls.from_url(config.URL, db=config.DB, **connection_kwargs)
     if config.UNIX_SOCKET_PATH:
-        return broker_cls(unix_socket_path=config.UNIX_SOCKET_PATH, db=config.DB)
+        return broker_cls(
+            unix_socket_path=config.UNIX_SOCKET_PATH,
+            db=config.DB,
+            username=config.USERNAME,
+            password=config.PASSWORD,
+            **connection_kwargs,
+        )
 
     if config.SENTINELS and use_fakeredis:
         # fakeredis implements no Sentinel, and there is no `(Broker.FAKEREDIS, ...)` row in
