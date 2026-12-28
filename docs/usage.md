@@ -42,7 +42,33 @@ long_running_func.delay()  # Enqueue function with a timeout of 3600 seconds.
 The job is enqueued through the connection configured for the queue. Pass `connection` to use another one:
 `@job("default", connection=my_connection)`.
 
-### Reading a job's result
+### Waiting for a job's result
+
+```python
+from scheduler import wait_for_result
+
+job = long_running_func.delay()
+value = wait_for_result(job, timeout=30)  # seconds, or None to wait for as long as it takes
+```
+
+It returns the job's return value, or raises one of these exceptions from `scheduler.helpers.results`, which share the base
+class `JobResultError`:
+
+| Exception             | When                                                                  |
+|-----------------------|-----------------------------------------------------------------------|
+| `JobFailedError`      | The job failed. `exc_string` has the traceback                        |
+| `JobCanceledError`    | The job was canceled or stopped                                       |
+| `JobWaitTimeoutError` | The job was not done in time. It is left running                      |
+| `JobNotFoundError`    | The job or its result no longer exists                                |
+
+A job with `result_ttl=0` raises a `ValueError`, since its result is not kept. If the job was enqueued with `connection`, pass
+the same `connection` here.
+
+!!! warning
+    - Avoid waiting inside a job. If all workers are waiting, none is left to run the jobs they wait for.
+    - Inside `transaction.atomic()`, the job can't see what you haven't committed yet.
+
+### Reading a job's result without waiting
 
 ```python
 from scheduler.helpers.queues import get_queue

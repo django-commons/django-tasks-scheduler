@@ -5,6 +5,7 @@
 ### 🚀 Features
 
 - [Prometheus metrics](metrics.md) for queues, jobs and workers
+- `wait_for_result` waits for a job and returns its return value
 
 ### 🐛 Bug Fixes
 

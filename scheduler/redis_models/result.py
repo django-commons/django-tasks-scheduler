@@ -106,11 +106,17 @@ class Result(StreamModel):
             return {}
         with connection.pipeline() as pipeline:
             for job_name in job_names:
-                pipeline.xrevrange(cls._children_key_template.format(job_name), "+", "-", count=1)
+                cls.queue_fetch_latest(pipeline, job_name)
             responses: list[Any] = pipeline.execute()
-        # Each response is a list of (entry id, payload) pairs - at most one here.
-        return {
-            job_name: cls.deserialize(decode_dict(response[0][1], set()))
-            for job_name, response in zip(job_names, responses)
-            if response
-        }
+        results = {job_name: cls.from_entries(response) for job_name, response in zip(job_names, responses)}
+        return {job_name: result for job_name, result in results.items() if result is not None}
+
+    @classmethod
+    def queue_fetch_latest(cls, pipeline: PipelineType, job_name: str) -> None:
+        """Queues reading the job's latest result on `pipeline`; `from_entries` converts the response."""
+        pipeline.xrevrange(cls._children_key_template.format(job_name), "+", "-", count=1)
+
+    @classmethod
+    def from_entries(cls, entries: Any) -> Optional["Result"]:
+        """Returns the first of a list of (entry id, payload) pairs, as read from the broker, or None if it is empty."""
+        return cls.deserialize(decode_dict(entries[0][1], set())) if entries else None
