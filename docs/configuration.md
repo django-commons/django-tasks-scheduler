@@ -41,6 +41,8 @@ SCHEDULER_QUEUES: Dict[str, QueueConfiguration] = {
     ),
     "high": QueueConfiguration(URL=os.getenv("REDISTOGO_URL", "redis://localhost:6379/0")),
     "low": QueueConfiguration(HOST="localhost", PORT=6379, DB=0, ASYNC=False),
+    # USERNAME, PASSWORD and CONNECTION_KWARGS work here too
+    "socket": QueueConfiguration(UNIX_SOCKET_PATH="/run/redis/redis.sock", DB=0, PASSWORD="some-password"),
 }
 ```
 
@@ -66,6 +68,8 @@ Default: `Broker.REDIS`.
 ### SCHEDULER_CONFIG: `CALLBACK_TIMEOUT`
 
 Timeout (seconds) for a job callback (success/failure/stopped).
+
+The failure callback also runs when the job's process dies, for example when it is killed for running out of memory.
 
 Default: `60` (1 minute).
 

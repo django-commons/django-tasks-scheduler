@@ -39,6 +39,24 @@ def long_running_func():
 long_running_func.delay()  # Enqueue function with a timeout of 3600 seconds.
 ```
 
+The job is enqueued through the connection configured for the queue. Pass `connection` to use another one:
+`@job("default", connection=my_connection)`.
+
+### Reading a job's result
+
+```python
+from scheduler.helpers.queues import get_queue
+from scheduler.redis_models import Result
+
+result = Result.fetch_latest(get_queue("default").connection, job.name)  # None if there is no result (yet)
+result.return_value
+```
+
+Return values are stored as JSON, so numbers, strings, booleans, lists and dictionaries keep their type (tuples become
+lists). Anything else is stored as text.
+
+### Default values
+
 You can set in `settings.py` a default value for `DEFAULT_JOB_TTL` and `DEFAULT_JOB_TIMEOUT`.
 
 ```python
@@ -81,7 +99,8 @@ It is possible to view list of executions of a task, as well as the details of a
   above, that would be `myapp.jobs.count`
 * Choose your **Queue**.
   The queues listed are defined in your app `settings.py` under `SCHEDULER_QUEUES`.
-* Enter the time in UTC the job is to be executed in the **Scheduled time** field.
+* Enter the time the job is to be executed in the **Scheduled time** field, in Django's `TIME_ZONE`.
+  Cron strings are read in UTC, or in `TIME_ZONE` when `USE_TZ=False`.
 
 ![](media/add-scheduled-task.jpg)
 
@@ -97,6 +116,11 @@ It is possible to view list of executions of a task, as well as the details of a
     - `n` (where `n > 0`) : Result expires after n seconds.
 
 Once you are done, click **Save** and your job will be persisted to django database.
+
+#### Editing a scheduled task
+
+Changing a task's schedule, queue, timeout or result TTL replaces its pending job, and disabling the task removes it.
+A job that is already queued or running is not affected.
 
 #### Support for arguments for tasks
 

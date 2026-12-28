@@ -183,11 +183,13 @@ sequenceDiagram
             worker ->> worker: Execute job
             critical Job ended successfully
                 worker ->> worker: Execute successful callbacks
+                note over worker, result: Saved in one transaction
                 worker ->> finished: Move job to finished-jobs registry
                 worker ->> job: Update job details
                 worker ->> result: Write result
             option Job ended unsuccessfully
                 worker ->> worker: Execute failure callbacks
+                note over worker, result: Saved in one transaction
                 worker ->> failed: Move job to failed-jobs registry
                 worker ->> job: Update job details
                 worker ->> result: Write result
