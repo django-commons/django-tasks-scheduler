@@ -13,7 +13,7 @@ from scheduler.helpers import utils
 from scheduler.helpers.callback import Callback
 from scheduler.redis_models.base import HashModel, as_str
 from scheduler.settings import SCHEDULER_CONFIG, logger
-from scheduler.types import ConnectionType, FunctionReferenceType, Self
+from scheduler.types import ConnectionType, FunctionReferenceType, PipelineType, Self
 
 from ..helpers.utils import current_timestamp
 from .registry.base_registry import JobNamesRegistry
@@ -197,19 +197,22 @@ class JobModel(HashModel):
         self,
         job_info_ttl: int,
         status: JobStatus,
-        connection: ConnectionType,
+        pipeline: PipelineType,
         prev_registry: JobNamesRegistry | None = None,
         new_registry: JobNamesRegistry | None = None,
     ) -> None:
-        """After the job is executed, update the status, heartbeat, and other metadata."""
+        """After the job is executed, update the status, heartbeat, and other metadata.
+
+        The updates are only queued on `pipeline`, for the caller to execute along with saving the job's result.
+        """
         self.status = status
         self.ended_at = utils.utcnow()
         self.last_heartbeat = self.ended_at
         if prev_registry is not None:
-            prev_registry.delete(connection, self.name)
+            prev_registry.delete(pipeline, self.name)
         if new_registry is not None and job_info_ttl != 0:
-            new_registry.add(connection, self.name, current_timestamp() + job_info_ttl)
-        self.save(connection=connection)
+            new_registry.add(pipeline, self.name, current_timestamp() + job_info_ttl)
+        self._save_in(pipeline)
 
     def call_failure_callback(self, *args: Any, **kwargs: Any) -> Any | None:
         if self.failure_callback_name is None:

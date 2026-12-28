@@ -14,6 +14,7 @@ from scheduler.models import Task, TaskType
 from scheduler.redis_models import (
     JobModel,
     JobNamesRegistry,
+    JobStatus,
     KvLock,
     QueuedJobRegistry,
     Result,
@@ -552,3 +553,39 @@ class TestGeneratedJobNames(SchedulerBaseCase):
 
         self.assertLessEqual(len(name), Task._meta.get_field("job_name").max_length)
         self.assertIn(":123456:", name)
+
+
+class TestOutcomeIsSavedAtOnce(SchedulerBaseCase):
+    """Whoever sees that a job is done must also find its result (#451)."""
+
+    def _assert_saved_at_once(self, status: JobStatus, save_outcome) -> None:
+        queue = get_queue("default")
+        job = queue.create_and_enqueue_job(test_args_kwargs)
+        queue.queued_job_registry.delete(queue.connection, job.name)
+        job.prepare_for_execution("worker", queue.active_job_registry, connection=queue.connection)
+        pipeline_cls = type(queue.connection.pipeline())
+        execute = pipeline_cls.execute
+        seen = []
+
+        def spy(pipeline, *args, **kwargs):
+            res = execute(pipeline, *args, **kwargs)
+            saved_status = queue.connection.hget(job._key, "status").decode()
+            seen.append((saved_status, queue.connection.exists(Result._children_key_template.format(job.name))))
+            return res
+
+        with patch.object(pipeline_cls, "execute", spy):
+            save_outcome(queue, job)
+
+        self.assertEqual([(status.value, 1)], seen)
+        self.assertFalse(queue.active_job_registry.exists(queue.connection, job.name))
+
+    def test_success(self):
+        self._assert_saved_at_once(
+            JobStatus.FINISHED,
+            lambda queue, job: queue.job_handle_success(job, result=1, job_info_ttl=100, result_ttl=100),
+        )
+
+    def test_failure(self):
+        self._assert_saved_at_once(
+            JobStatus.FAILED, lambda queue, job: queue.job_handle_failure(JobStatus.FAILED, job, "error")
+        )

@@ -308,15 +308,20 @@ class StreamModel(BaseModel):
             a positive value expires the stream after that many seconds, and `None` leaves the expiry untouched.
         :returns: Whether an entry was written to the stream.
         """
-        if ttl == 0:
-            connection.delete(self._parent_key)
-            return False
         with connection.pipeline() as pipeline:
-            pipeline.xadd(self._parent_key, cast(dict[Any, Any], self.serialize()), maxlen=10)
-            if ttl is not None:
-                if ttl > 0:
-                    pipeline.expire(self._parent_key, ttl)
-                else:
-                    pipeline.persist(self._parent_key)
+            self._save_in(pipeline, ttl)
             result = pipeline.execute()[0]
-        return bool(result)
+        return ttl != 0 and bool(result)
+
+    def _save_in(self, pipeline: PipelineType, ttl: int | None = None) -> None:
+        """Queues the commands of `save` on `pipeline`, for the caller to execute along with its own."""
+        if ttl == 0:
+            pipeline.delete(self._parent_key)
+            return
+        pipeline.xadd(self._parent_key, cast(dict[Any, Any], self.serialize()), maxlen=10)
+        if ttl is None:
+            return
+        if ttl > 0:
+            pipeline.expire(self._parent_key, ttl)
+        else:
+            pipeline.persist(self._parent_key)

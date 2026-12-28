@@ -306,39 +306,46 @@ class Queue:
 
     def job_handle_success(self, job: JobModel, result: Any, job_info_ttl: int, result_ttl: int) -> None:
         """Saves and cleanup job after successful execution"""
-        job.after_execution(
-            job_info_ttl,
-            JobStatus.FINISHED,
-            prev_registry=self.active_job_registry,
-            new_registry=self.finished_job_registry,
-            connection=self.connection,
-        )
-        Result.create(
-            self.connection,
-            job_name=job.name,
-            worker_name=job.worker_name,
-            _type=ResultType.SUCCESSFUL,
-            return_value=result,
-            ttl=result_ttl,
+        self._save_outcome(
+            job, JobStatus.FINISHED, self.finished_job_registry, job_info_ttl, result_ttl, return_value=result
         )
 
     def job_handle_failure(self, status: JobStatus, job: JobModel, exc_string: str) -> None:
         # Does not set job status since the job might be stopped
-        job.after_execution(
-            SCHEDULER_CONFIG.DEFAULT_FAILURE_TTL,
-            status,
-            prev_registry=self.active_job_registry,
-            new_registry=self.failed_job_registry,
-            connection=self.connection,
-        )
-        Result.create(
-            self.connection,
-            job.name,
-            job.worker_name,
-            ResultType.FAILED,
-            SCHEDULER_CONFIG.DEFAULT_FAILURE_TTL,
-            exc_string=exc_string,
-        )
+        ttl = SCHEDULER_CONFIG.DEFAULT_FAILURE_TTL
+        self._save_outcome(job, status, self.failed_job_registry, ttl, ttl, exc_string=exc_string)
+
+    def _save_outcome(
+        self,
+        job: JobModel,
+        status: JobStatus,
+        new_registry: JobNamesRegistry,
+        job_info_ttl: int,
+        result_ttl: int,
+        return_value: Any = None,
+        exc_string: str | None = None,
+    ) -> None:
+        """Saves the job's status, registry and result in one transaction, so no one sees a done job without a result."""
+        result_type = ResultType.SUCCESSFUL if status == JobStatus.FINISHED else ResultType.FAILED
+        with self.connection.pipeline() as pipeline:
+            job.after_execution(
+                job_info_ttl,
+                status,
+                pipeline=pipeline,
+                prev_registry=self.active_job_registry,
+                new_registry=new_registry,
+            )
+            Result.create(
+                self.connection,
+                job.name,
+                job.worker_name,
+                result_type,
+                result_ttl,
+                return_value=return_value,
+                exc_string=exc_string,
+                pipeline=pipeline,
+            )
+            pipeline.execute()
 
     def run_sync(self, job: JobModel) -> JobModel:
         """Run a job synchronously, meaning on the same process the method was called."""

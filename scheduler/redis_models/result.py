@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Optional
 from scheduler.helpers.utils import utcnow
 from scheduler.redis_models.base import StreamModel, decode_dict
 from scheduler.settings import logger
-from scheduler.types import ConnectionType, Self
+from scheduler.types import ConnectionType, PipelineType, Self
 
 
 class ResultType(Enum):
@@ -62,7 +62,12 @@ class Result(StreamModel):
         ttl: int,
         return_value: Any = None,
         exc_string: str | None = None,
+        pipeline: PipelineType | None = None,
     ) -> Self:
+        """Creates a result and saves it.
+
+        :param pipeline: Pipeline to queue the saving on, for the caller to execute, instead of saving right away.
+        """
         if worker_name is None:
             logger.warning(f"Job {job_name} has no worker name, will save result with 'unknown_worker'")
             worker_name = "unknown_worker"
@@ -74,7 +79,10 @@ class Result(StreamModel):
             exc_string=exc_string,
             worker_name=worker_name,
         )
-        result.save(connection)
+        if pipeline is not None:
+            result._save_in(pipeline, ttl)
+        else:
+            result.save(connection)
         return result
 
     def save(self, connection: ConnectionType, ttl: int | None = None) -> bool:
