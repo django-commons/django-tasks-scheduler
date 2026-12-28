@@ -11,6 +11,7 @@ from typing import Any, ClassVar, cast, overload
 
 from scheduler.helpers import utils
 from scheduler.helpers.callback import Callback
+from scheduler.helpers.retry import Retry
 from scheduler.redis_models.base import HashModel, as_str
 from scheduler.settings import SCHEDULER_CONFIG, logger
 from scheduler.types import ConnectionType, FunctionReferenceType, PipelineType, Self
@@ -29,6 +30,8 @@ class JobStatus(str, Enum):
     """The Status of Job within its lifecycle at any given time.
 
     scheduled -> queued -> (canceled | started -> (finished | failed | stopped))
+
+    A failed job with retries left goes back to scheduled or queued instead.
     """
 
     SCHEDULED = "scheduled"  # Job is scheduled to be queued at a later time
@@ -72,6 +75,10 @@ class JobModel(HashModel):
     stopped_callback_timeout: int | None = SCHEDULER_CONFIG.CALLBACK_TIMEOUT
     task_type: str | None = None
     scheduled_task_id: int | None = None
+    max_retries: int = 0
+    retry_intervals: list[int] | None = None  # seconds before each retry, the last one repeats
+    attempt: int = 0  # retries used so far
+    callable_returned: bool = False  # the job's work is done, so it must not be retried whatever fails afterwards
     status: JobStatus
     created_at: datetime
     meta: dict[str, str]
@@ -178,6 +185,7 @@ class JobModel(HashModel):
         :param connection: The connection to the broker
         :param heartbeat_ttl: For a job without a timeout, the seconds until it counts as abandoned unless its registry
             entry is extended. None if nothing will extend it, in which case it never counts as abandoned.
+            For a job that may be retried, the seconds after its timeout in which it is certain to be stopped.
         """
         self.worker_name = worker_name
         self.last_heartbeat = utils.utcnow()
@@ -186,6 +194,9 @@ class JobModel(HashModel):
         # The score is when the job counts as abandoned.
         if self.timeout != -1:
             score = self.last_heartbeat.timestamp() + self.timeout
+            if self.max_retries > 0:
+                # A hung job is only killed some time after its timeout. Retrying it before would run it twice at once.
+                score += (heartbeat_ttl or 60) + 30
         elif heartbeat_ttl is not None:
             score = self.last_heartbeat.timestamp() + heartbeat_ttl
         else:
@@ -275,6 +286,7 @@ class JobModel(HashModel):
         on_failure: Callback | None = None,
         on_stopped: Callback | None = None,
         at_front: bool = False,
+        retry: Retry | None = None,
     ) -> Self:
         """Creates a new job-model for the given function, arguments, and keyword arguments.
         :returns: A job-model instance.
@@ -296,6 +308,8 @@ class JobModel(HashModel):
             raise ValueError("on_failure must be a Callback object")
         if on_stopped and not isinstance(on_stopped, Callback):
             raise ValueError("on_stopped must be a Callback object")
+        if retry and not isinstance(retry, Retry):
+            raise ValueError("retry must be a Retry object")
         if name is not None and JobModel.exists(name, connection=connection):
             raise ValueError(f"Job with name {name} already exists")
         if name is None:
@@ -331,6 +345,8 @@ class JobModel(HashModel):
             failure_callback_timeout=on_failure.timeout if on_failure else None,
             stopped_callback_name=on_stopped.name if on_stopped else None,
             stopped_callback_timeout=on_stopped.timeout if on_stopped else None,
+            max_retries=retry.max if retry else 0,
+            retry_intervals=cast(list[int], retry.intervals) if retry else None,
             success_ttl=result_ttl,
             job_info_ttl=job_info_ttl,
             timeout=timeout,

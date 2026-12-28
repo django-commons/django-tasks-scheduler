@@ -278,7 +278,7 @@ class Worker:
     def handle_job_failure(self, job: JobModel, queue: Queue, exc_string: str = "") -> None:
         """
         Handles the failure or an executing job by:
-            1. Setting the job status to failed
+            1. Setting the job status to failed, or having it run again if it has retries left
             2. Removing the job from active_job_registry
             3. Setting the workers current job to None
             4. Add the job to FailedJobRegistry
@@ -295,14 +295,15 @@ class Worker:
             self.log(DEBUG, "Job has failed, setting status to FAILED")
             new_job_status = JobStatus.FAILED
 
+        started_at = job.started_at  # cleared if the job is to be retried
         queue.job_handle_failure(new_job_status, job, exc_string)
 
         self._model.current_job_working_time = 0
-        if job.status == JobStatus.FAILED:
+        if new_job_status == JobStatus.FAILED:
             self._model.failed_job_count += 1
             self._model.completed_jobs += 1
-        if job.started_at is not None and job.ended_at is not None:
-            self._model.total_working_time_ms += (job.ended_at - job.started_at).total_seconds() * 1000
+        if started_at is not None:
+            self._model.total_working_time_ms += ((job.ended_at or utcnow()) - started_at).total_seconds() * 1000
         self._model.save(connection=self.connection)
 
     def bootstrap(self) -> None:
@@ -696,6 +697,9 @@ class Worker:
 
         if job_status is None:
             self.log(WARNING, "Job status is None, completed and expired?")
+            return
+        if (job.get_field("attempt", self.connection) or 0) != job.attempt:
+            self.log(DEBUG, f"Job {job.name} is already being retried")  # another worker may even be running it by now
             return
         job.started_at = job.get_field("started_at", self.connection)  # recorded by the process that died
         if stopped_job_name == job.name:  # job execution process killed deliberately

@@ -3,6 +3,7 @@ from functools import wraps
 from typing import TYPE_CHECKING, Any, TypeVar, Union
 
 from scheduler.helpers.callback import Callback
+from scheduler.helpers.retry import Retry
 from scheduler.types import ConnectionType
 
 if TYPE_CHECKING:
@@ -28,6 +29,7 @@ class job:
         on_failure: Callback | None = None,
         on_success: Callback | None = None,
         on_stopped: Callback | None = None,
+        retry: Retry | None = None,
     ):
         """A decorator that adds a ``delay`` method to the decorated function, which in turn creates a RQ job when
         called. Accepts a required ``queue`` argument that can be either a ``Queue`` instance or a string
@@ -53,6 +55,7 @@ class job:
         :param on_failure: Callback to run on failure
         :param on_success: Callback to run on success
         :param on_stopped: Callback to run when stopped
+        :param retry: How often to run the job again when it fails
         """
         from scheduler.helpers.queues import get_queue
 
@@ -69,6 +72,7 @@ class job:
         self.on_success = on_success
         self.on_failure = on_failure
         self.on_stopped = on_stopped
+        self.retry = retry
 
     def __call__(self, f: _F) -> _F:
         @wraps(f)
@@ -96,6 +100,7 @@ class job:
                 on_failure=self.on_failure,
                 on_success=self.on_success,
                 on_stopped=self.on_stopped,
+                retry=self.retry,
                 when=None,
             )
 

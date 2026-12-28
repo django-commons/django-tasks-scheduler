@@ -59,6 +59,7 @@ or the address of your load balancer.
 
 - A queue whose broker can't be reached only has `scheduler_queue_up`.
 - Finished and failed jobs leave `scheduler_jobs` when they expire. Use the counters to follow them over time.
+- A job that is [retried](usage.md#retrying-failed-jobs) counts as `failed` once for each attempt that failed.
 - The counters are kept in the broker, whether or not you use the page. They start at zero when you upgrade your workers,
   and again if the broker's data is lost.
 

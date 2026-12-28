@@ -124,6 +124,8 @@ These encode fixes that are easy to undo by accident; the surrounding comments e
 - Writes to a `Task` that may be stale are restricted to `_SCHEDULING_FIELDS`, and `_RUN_STATE_FIELDS` are
   re-read before saving (`_refresh_run_state`). Run counters are incremented with `F()` expressions, never
   read-modify-write.
+- A failed job with retries left goes back to the queue under the same name, in one transaction (`Queue._save_retry`), so a task
+  never looks like it has no pending job. Failure callbacks must check `Queue.will_retry` first: they schedule the successor.
 - The worker closes Django DB connections before every fork and after any maintenance pass that ran ORM
   code (`scheduler/helpers/db.py` explains what a shared TLS socket does to a forked child).
 - Broker round trips are deliberately batched — registry counts, existence checks, per-task job indexes,

@@ -42,6 +42,34 @@ long_running_func.delay()  # Enqueue function with a timeout of 3600 seconds.
 The job is enqueued through the connection configured for the queue. Pass `connection` to use another one:
 `@job("default", connection=my_connection)`.
 
+### Retrying failed jobs
+
+```python
+from scheduler import Retry, job
+
+
+@job("default", retry=Retry(max=3, intervals=[10, 60, 300]))
+def call_api(): ...
+```
+
+`max` is the number of attempts after the first. `intervals` is how many seconds to wait before each of them: one number for all,
+or a list whose last value repeats if it is shorter than `max`. Without it, jobs are retried right away.
+`queue.create_and_enqueue_job` accepts `retry` too, and scheduled tasks have [their own fields](#optional-fields) for it.
+
+A job is retried if it raises an exception, times out, or if its process or worker dies. It is not retried if it was stopped,
+canceled or deleted, or if its function had already returned.
+
+- The failure callback runs once, after the last attempt. The job's page shows the error of each attempt (up to 10).
+- To make a delayed retry, a worker with a scheduler must be running. It may be late by up to `SCHEDULER_INTERVAL` seconds. A worker
+  with `--burst` can exit while retries are still waiting.
+- Queues with `ASYNC=False` retry right away, whatever the intervals.
+- Requeueing a job by hand gives it all its retries again.
+- When upgrading, upgrade your workers first: older ones do not retry.
+
+!!! warning
+    A job may be retried after doing part of its work, so make sure it is safe to run it twice. In rare cases, such as a worker that
+    loses its connection to the broker, two attempts can even overlap.
+
 ### Waiting for a job's result
 
 ```python
@@ -140,6 +168,9 @@ It is possible to view list of executions of a task, as well as the details of a
     - `-1`: Result never expires, you should delete jobs manually.
     - `0`: Result gets deleted immediately.
     - `n` (where `n > 0`) : Result expires after n seconds.
+* **Max retries** and **Retry intervals**: how many times to run the task again if it fails, and the seconds to wait before each
+  retry, such as `10,60,300`. The run only counts as failed, and the admins are only emailed, after the last attempt. The next run
+  is scheduled then, so long retries can make a task skip runs. See [retrying failed jobs](#retrying-failed-jobs).
 
 Once you are done, click **Save** and your job will be persisted to django database.
 

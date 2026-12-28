@@ -3,10 +3,11 @@ import contextvars
 import sys
 import traceback
 from collections.abc import Iterable, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, ClassVar, cast
 
 from scheduler.helpers.callback import Callback
+from scheduler.helpers.retry import Retry
 from scheduler.helpers.utils import current_timestamp, utcnow
 from scheduler.redis_models import (
     ActiveJobRegistry,
@@ -61,13 +62,15 @@ def queue_perform_job(job_model: JobModel, connection: ConnectionType) -> Any:
         result = job_model.func(*job_model.args, **job_model.kwargs)
         if asyncio.iscoroutine(result):
             result = asyncio.run(result)
+        job_model.callable_returned = True
         # Save once the job's code has run - for a coroutine that is only now - so `meta` changes it made are kept.
         job_model.save(connection=connection, save_all=True)
         job_model.call_success_callback(job_model, connection, result)
         return result
     except Exception as e:
         logger.error(f"Job {job_model.name} failed with exception: {e}", exc_info=True)
-        job_model.call_failure_callback(job_model, connection, *sys.exc_info())
+        if not Queue(connection=connection, name=job_model.queue_name).will_retry(job_model):
+            job_model.call_failure_callback(job_model, connection, *sys.exc_info())
         raise
     finally:
         _job_stack_var.reset(token)
@@ -219,11 +222,13 @@ class Queue:
                 self.enqueue_job(job, at_front=job.at_front)
 
     def run_failure_callback(self, job: JobModel, *args: Any) -> None:
-        """Runs the failure callback of a job that did not get to do so itself, logging an error it raises.
+        """Runs the failure callback of a job that did not get to do so itself, unless it will be retried.
 
-        A failing callback must not stop the worker, nor keep the job from being moved out of the active registry: it
-        would still be there to stop the next worker too.
+        An error in the callback is only logged. It must not stop the worker, nor keep the job from being moved out of the
+        active registry: it would still be there to stop the next worker too.
         """
+        if self.will_retry(job):
+            return
         logger.debug(f"Running failure callbacks for {job.name}")
         try:
             job.call_failure_callback(job, self.connection, *args)
@@ -306,6 +311,7 @@ class Queue:
         on_stopped: Callback | None = None,
         task_type: str | None = None,
         scheduled_task_id: int | None = None,
+        retry: Retry | None = None,
     ) -> JobModel:
         """Creates a job to represent the delayed function call and enqueues it.
         :param when: When to schedule the job (None to enqueue immediately)
@@ -324,6 +330,7 @@ class Queue:
         :param on_stopped: Callback for on stopped
         :param task_type: The task type
         :param scheduled_task_id: The scheduled task id
+        :param retry: How often to run the job again when it fails
         :returns: The enqueued Job
         """
         status = JobStatus.QUEUED if when is None else JobStatus.SCHEDULED
@@ -346,6 +353,7 @@ class Queue:
             task_type=task_type,
             scheduled_task_id=scheduled_task_id,
             at_front=at_front,  # read by the scheduler when a scheduled job comes due
+            retry=retry,
         )
         if when is None:
             job_model = self.enqueue_job(job_model, at_front=at_front)
@@ -362,10 +370,76 @@ class Queue:
             job, JobStatus.FINISHED, self.finished_job_registry, job_info_ttl, result_ttl, return_value=result
         )
 
-    def job_handle_failure(self, status: JobStatus, job: JobModel, exc_string: str) -> None:
+    def job_handle_failure(self, status: JobStatus, job: JobModel, exc_string: str, in_place: bool = False) -> None:
+        """Saves the outcome of a job that failed or was stopped, or has it run again if it has retries left.
+
+        :param in_place: Whether the caller runs the retry itself, right away, so it must not be queued.
+        """
         # Does not set job status since the job might be stopped
+        if status == JobStatus.FAILED and self.will_retry(job):
+            self._save_retry(job, exc_string, in_place)
+            return
         ttl = SCHEDULER_CONFIG.DEFAULT_FAILURE_TTL
         self._save_outcome(job, status, self.failed_job_registry, ttl, ttl, exc_string=exc_string)
+
+    def will_retry(self, job: JobModel) -> bool:
+        """Returns whether the job runs again if it has failed.
+
+        Not if its callable has returned, as the work is done, nor if the job was canceled, stopped or deleted meanwhile.
+        """
+        if job.attempt >= job.max_retries or job.callable_returned:
+            return False
+        with self.connection.pipeline() as pipeline:
+            pipeline.hget(JobModel.key_for(job.name), "callable_returned")
+            # Canceling and deleting remove the job from both. It is only in the second if its process died before starting.
+            self.active_job_registry.exists(pipeline, job.name)
+            self.unstarted_job_registry.exists(pipeline, job.name)
+            callable_returned, active_rank, unstarted_rank = pipeline.execute()
+        if callable_returned is not None and int(callable_returned):
+            return False
+        return active_rank is not None or unstarted_rank is not None
+
+    def _save_retry(self, job: JobModel, exc_string: str, in_place: bool) -> None:
+        """Saves a failed attempt's result and has the job run again, in one transaction.
+
+        If the job was in no registry for a moment, the scheduler would find its task without a pending job and schedule
+        another one, starting a second chain.
+        """
+        intervals = job.retry_intervals or [0]
+        delay = 0 if in_place else intervals[min(job.attempt, len(intervals) - 1)]
+        ttl = SCHEDULER_CONFIG.DEFAULT_FAILURE_TTL
+        now = utcnow()
+        with self.connection.pipeline() as pipeline:
+            Result.create(
+                self.connection,
+                job.name,
+                job.worker_name,
+                ResultType.FAILED,
+                ttl,
+                exc_string=exc_string,
+                pipeline=pipeline,
+            )
+            job.status = JobStatus.FAILED
+            job.ended_at = now
+            self._add_to_totals(job, pipeline)
+
+            job.attempt += 1
+            job.started_at = None
+            job.ended_at = None
+            job.worker_name = None
+            self.active_job_registry.delete(pipeline, job.name)
+            if delay > 0:
+                job.status = JobStatus.SCHEDULED
+                self.unstarted_job_registry.delete(pipeline, job.name)
+                self.scheduled_job_registry.schedule(pipeline, job.name, now + timedelta(seconds=delay))
+            else:
+                job.status = JobStatus.QUEUED
+                job.enqueued_at = now
+                if not in_place:
+                    self._add_to_queue(job.name, pipeline, job.at_front)
+            job._save_in(pipeline)
+            pipeline.execute()
+        logger.info(f"Job {job.name} failed, retry {job.attempt} of {job.max_retries} in {delay} seconds")
 
     def _save_outcome(
         self,
@@ -416,16 +490,18 @@ class Queue:
             pipeline.hincrbyfloat(self.totals_key, "wait_seconds", wait_seconds)
 
     def run_sync(self, job: JobModel) -> JobModel:
-        """Run a job synchronously, meaning on the same process the method was called."""
-        job.prepare_for_execution("sync", self.active_job_registry, self.connection)
-        try:
-            result = queue_perform_job(job, self.connection)
-            self.job_handle_success(job, result=result, job_info_ttl=job.job_info_ttl, result_ttl=job.success_ttl)
-        except Exception as e:
-            logger.warning(f"Job {job.name} failed with exception: {e}")
-            exc_string = "".join(traceback.format_exception(*sys.exc_info()))
-            self.job_handle_failure(JobStatus.FAILED, job, exc_string)
-        return job
+        """Run a job synchronously, meaning on the same process the method was called. Retries follow without delay."""
+        while True:
+            job.prepare_for_execution("sync", self.active_job_registry, self.connection)
+            try:
+                result = queue_perform_job(job, self.connection)
+                self.job_handle_success(job, result=result, job_info_ttl=job.job_info_ttl, result_ttl=job.success_ttl)
+            except Exception as e:
+                logger.warning(f"Job {job.name} failed with exception: {e}")
+                exc_string = "".join(traceback.format_exception(*sys.exc_info()))
+                self.job_handle_failure(JobStatus.FAILED, job, exc_string, in_place=True)
+            if job.status != JobStatus.QUEUED:
+                return job
 
     @classmethod
     def dequeue_any(
@@ -551,23 +627,15 @@ class Queue:
         pipe: PipelineType = pipeline if pipeline is not None else self.connection.pipeline()
         job_model.started_at = None
         job_model.ended_at = None
+        job_model.callable_returned = False
         job_model.status = JobStatus.QUEUED
         job_model.enqueued_at = utcnow()
         job_model.save(connection=pipe)
         self.failed_job_registry.delete(connection=pipe, job_name=job_model.name)
 
         if self._is_async:
-            if at_front:
-                first = cast(
-                    list[tuple[bytes, float]],
-                    self.connection.zrange(self.queued_job_registry.key, 0, 0, withscores=True),
-                )
-                score = int(first[0][1]) - 1 if first else current_timestamp()
-            else:
-                score = current_timestamp()
             self.scheduled_job_registry.delete(connection=pipe, job_name=job_model.name)
-            self.queued_job_registry.add(connection=pipe, score=score, job_name=job_model.name)
-            self.unstarted_job_registry.add(connection=pipe, score=0, job_name=job_model.name)
+            self._add_to_queue(job_model.name, pipe, at_front)
             pipe.execute()
             logger.debug(f"Pushed job {job_model.name} into {self.name} queued-jobs registry")
         else:  # sync mode
@@ -577,3 +645,15 @@ class Queue:
             pipe.execute()
 
         return job_model
+
+    def _add_to_queue(self, job_name: str, pipeline: PipelineType, at_front: bool) -> None:
+        score = current_timestamp()
+        if at_front:
+            first = cast(
+                list[tuple[bytes, float]],
+                self.connection.zrange(self.queued_job_registry.key, 0, 0, withscores=True),
+            )
+            if first:
+                score = int(first[0][1]) - 1
+        self.queued_job_registry.add(connection=pipeline, score=score, job_name=job_name)
+        self.unstarted_job_registry.add(connection=pipeline, score=0, job_name=job_name)

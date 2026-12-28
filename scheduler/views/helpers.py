@@ -80,6 +80,7 @@ def _enqueue_multiple_jobs(queue: Queue, job_names: list[str], at_front: bool = 
             if job is None:
                 continue
             job.save(connection=pipe)
+            job.attempt = 0  # requeued by hand, so it gets all its retries again
             queue.enqueue_job(job, pipeline=pipe, at_front=at_front)
             jobs_requeued += 1
         pipe.execute()

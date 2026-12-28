@@ -77,6 +77,7 @@ def job_action(request: HttpRequest, job_name: str, action: str) -> HttpResponse
             return redirect("queue_registry_jobs", queue.name, "queued")
         elif action in (JobDetailAction.ENQUEUE, JobDetailAction.REQUEUE):
             queue.delete_job(job.name, expire_job_model=False)
+            job.attempt = 0  # requeued by hand, so it gets all its retries again
             queue.enqueue_job(job)
             messages.info(request, f"You have successfully enqueued {job.name}")
             return redirect("job_details", job_name)

@@ -90,6 +90,12 @@
                         <label>Status:</label>
                         <div class="readonly">{{ job.status.value | capfirst }}</div>
                     </div>
+                    {% if job.max_retries %}
+                        <div class="fieldBox">
+                            <label>Attempt:</label>
+                            <div class="readonly">{{ job.attempt|add:1 }} of {{ job.max_retries|add:1 }}</div>
+                        </div>
+                    {% endif %}
                     <div class="fieldBox">
                         <label>Created:</label>
                         <div class="readonly">{{ job.created_at|date:"Y-m-d, H:i:s"|default:"-" }}</div>

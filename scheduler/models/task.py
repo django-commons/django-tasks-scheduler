@@ -20,6 +20,7 @@ from django.utils.translation import gettext_lazy as _
 from scheduler import settings
 from scheduler.helpers.callback import Callback
 from scheduler.helpers.queues import Queue, get_queue
+from scheduler.helpers.retry import Retry
 from scheduler.redis_models import JobModel
 from scheduler.redis_models.job import generate_job_name
 from scheduler.settings import QueueNotFoundError, get_queue_names, logger
@@ -50,6 +51,8 @@ _JOB_FIELDS = (
     "cron_string",
     "interval",
     "interval_unit",
+    "max_retries",
+    "retry_intervals",
 )
 
 
@@ -176,6 +179,21 @@ class Task(models.Model):
                 >0: Result expires after n seconds."""
         ),
     )
+    max_retries = models.PositiveIntegerField(
+        _("max retries"),
+        default=0,
+        help_text=_("How many times to run the job again if it fails, before the run counts as failed"),
+    )
+    retry_intervals = models.CharField(
+        _("retry intervals"),
+        max_length=255,
+        blank=True,
+        default="",
+        help_text=_(
+            "Seconds to wait before each retry, separated by commas, such as 10,60,300. The last one repeats. "
+            "Blank retries right away."
+        ),
+    )
     failed_runs = models.PositiveIntegerField(
         _("failed runs"),
         default=0,
@@ -281,10 +299,19 @@ class Task(models.Model):
             res["timeout"] = self.timeout
         if self.result_ttl is not None:
             res["result_ttl"] = self.result_ttl
+        if self.max_retries:
+            res["retry"] = Retry(self.max_retries, self._parse_retry_intervals())
         if self.task_type == TaskType.REPEATABLE:
             res["meta"]["interval"] = self.interval_seconds()
             res["meta"]["repeat"] = self.repeat
         return res
+
+    def _parse_retry_intervals(self) -> list[int]:
+        """:raises ValueError: If they are not all whole numbers of at least 0"""
+        intervals = [int(value) for value in self.retry_intervals.split(",")] if self.retry_intervals.strip() else [0]
+        if min(intervals) < 0:
+            raise ValueError("Retry intervals cannot be negative")
+        return intervals
 
     @property
     def rqueue(self) -> Queue:
@@ -345,6 +372,8 @@ class Task(models.Model):
             "at_front": self.at_front,
             "timeout": self.timeout,
             "result_ttl": self.result_ttl,
+            "max_retries": self.max_retries,
+            "retry_intervals": self.retry_intervals,
             "cron_string": getattr(self, "cron_string", None),
             "scheduled_time": schedule_time.isoformat() if schedule_time is not None else None,
             "interval": getattr(self, "interval", None),
@@ -527,6 +556,18 @@ class Task(models.Model):
                 params={"interval": self.interval_seconds()},
             )
 
+    def clean_retry_intervals(self) -> None:
+        try:
+            self._parse_retry_intervals()
+        except ValueError:
+            raise ValidationError(
+                {
+                    "retry_intervals": ValidationError(
+                        _("Must be whole numbers of seconds separated by commas, such as 10,60,300"), code="invalid"
+                    )
+                }
+            )
+
     def clean_cron_string(self) -> None:
         if self.cron_string is None:
             raise ValidationError({"cron_string": ValidationError(_("Cron string is required"), code="invalid")})
@@ -542,6 +583,7 @@ class Task(models.Model):
             )
         self.clean_queue()
         self.clean_callable()
+        self.clean_retry_intervals()
         if self.task_type == TaskType.CRON:
             self.clean_cron_string()
         if self.task_type == TaskType.REPEATABLE:

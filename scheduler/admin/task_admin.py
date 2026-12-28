@@ -157,6 +157,7 @@ class TaskAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
                     "name",
                     "callable",
                     ("enabled", "timeout", "result_ttl"),
+                    ("max_retries", "retry_intervals"),
                     "task_type",
                 )
             },
