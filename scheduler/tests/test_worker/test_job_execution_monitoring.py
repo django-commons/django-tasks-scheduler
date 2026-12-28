@@ -10,9 +10,6 @@ import signal
 from datetime import timedelta
 from unittest import mock
 
-from django.core import mail
-from django.test import override_settings
-
 from scheduler.helpers.callback import Callback
 from scheduler.helpers.queues import get_queue
 from scheduler.helpers.timeouts import JobExecutionMonitorTimeoutException
@@ -187,13 +184,13 @@ class JobExecutionMonitoringTest(SchedulerBaseCase):
         job = self._reload(JobModel.get(task.job_name, connection=self.queue.connection))
         self.queue.scheduled_job_registry.delete(self.queue.connection, job.name)
 
-        with override_settings(ADMINS=["admin@example.com"]):
+        with mock.patch("scheduler.models.task.mail_admins") as mail_admins:
             self._monitor_dying_child(job)
 
         task.refresh_from_db()
         self.assertEqual(1, task.failed_runs)
         self.assertIsNotNone(task.last_failed_run)
-        self.assertEqual(1, len(mail.outbox))
+        mail_admins.assert_called_once()
         self.assertNotEqual(job.name, task.job_name)
         self.assertTrue(task.is_scheduled())
         self.assertEqual(JobStatus.FAILED, self._reload(job).status)
