@@ -1,5 +1,4 @@
-import time
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime
 from typing import ClassVar, cast
 
 from scheduler.helpers.utils import current_timestamp
@@ -83,10 +82,10 @@ class ScheduledJobRegistry(JobNamesRegistry):
         :param job_name: Job name to schedule
         :param scheduled_datetime: datetime to schedule job
         """
-        # If datetime has no timezone, assume server's local timezone
+        # Without a timezone, it is in the server's: `astimezone` applies the offset in effect on that date, which in a
+        # timezone with daylight saving is not always the current one.
         if not scheduled_datetime.tzinfo:
-            tz = timezone(timedelta(seconds=-(time.timezone if time.daylight == 0 else time.altzone)))
-            scheduled_datetime = scheduled_datetime.replace(tzinfo=tz)
+            scheduled_datetime = scheduled_datetime.astimezone()
 
         timestamp = scheduled_datetime.timestamp()
         return self.add(connection=connection, job_name=job_name, score=timestamp)

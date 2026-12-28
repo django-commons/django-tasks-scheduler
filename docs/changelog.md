@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### 🐛 Bug Fixes
+
+- With `USE_TZ=False`, jobs scheduled for a winter time in a timezone with daylight saving no longer run an hour early.
+  They now run at the time that was asked for, an hour later than before #441
+
 ## v4.5.1 🌈
 
 ### 🐛 Bug Fixes

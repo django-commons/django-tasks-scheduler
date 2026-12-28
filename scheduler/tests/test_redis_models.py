@@ -1,4 +1,7 @@
+import os
 import threading
+import time
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 from django.urls import reverse
@@ -463,3 +466,26 @@ class TestJobNamesRegistryGetFirst(SchedulerBaseCase):
         connection.zrange.return_value = ["job-1"]
 
         self.assertEqual("job-1", QueuedJobRegistry("default").get_first(connection))
+
+
+class TestScheduleNaiveDatetime(SchedulerBaseCase):
+    """A naive datetime is in the server's timezone, whose offset depends on the date (#441)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        env = patch.dict(os.environ, {"TZ": "America/New_York"})
+        env.start()
+        time.tzset()
+        self.addCleanup(time.tzset)
+        self.addCleanup(env.stop)
+
+    def _scheduled_time(self, when: datetime) -> datetime:
+        queue = get_queue("default")
+        queue.scheduled_job_registry.schedule(queue.connection, "job", when)
+        return queue.scheduled_job_registry.get_scheduled_time(queue.connection, "job")
+
+    def test_winter(self):
+        self.assertEqual(datetime(2027, 1, 15, 14, tzinfo=UTC), self._scheduled_time(datetime(2027, 1, 15, 9)))
+
+    def test_summer(self):
+        self.assertEqual(datetime(2027, 7, 15, 13, tzinfo=UTC), self._scheduled_time(datetime(2027, 7, 15, 9)))
